@@ -1,0 +1,32 @@
+# Render Blueprint — one Docker web service, free plan.
+# Deploy: push this repo to GitHub, then Render Dashboard -> New + -> Blueprint -> pick the repo.
+# Keep-alive: point a free cron-job.org / UptimeRobot HTTP monitor at
+#   https://<your-service>.onrender.com/health   every 5 minutes (Render free spins down after ~15 min idle).
+# Note: the free plan has an ephemeral disk, so accounts/orders reset whenever the instance restarts.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    region: singapore
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: DB_PATH
+        value: /tmp/twiggy.db
+      # Simulated seconds per real second: 60 => a simulated minute passes each second
+      # (a 30-minute delivery advances through every status in about 30 seconds).
+      - key: SIM_SPEED
+        value: "60"
+      # How long a preview_order confirmation id stays valid (5 minutes).
+      - key: PREVIEW_TTL_MS
+        value: "300000"
+      # Optional LLM planner (OpenAI-compatible). Not needed: the deterministic rules
+      # engine passes all 40 intents. To turn it on later, add LLM_API_KEY and
+      # LLM_MODEL in Render -> your service -> Environment (LLM_URL already defaults
+      # to Groq's OpenAI-compatible endpoint).

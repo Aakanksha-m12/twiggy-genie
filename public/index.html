@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Twiggy Genie — order food from any AI assistant</title>
+  <meta name="description" content="Twiggy Genie turns a sentence into a safe food order. Guardrails live in code, every order is previewed first, and the same tools are exposed over MCP.">
+  <meta name="theme-color" content="#0f2c23">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f2c23'/%3E%3Cpath d='M32 8c2.4 11.2 6.8 15.6 18 18-11.2 2.4-15.6 6.8-18 18-2.4-11.2-6.8-15.6-18-18 11.2-2.4 15.6-6.8 18-18z' fill='%23ffb302'/%3E%3Ccircle cx='46' cy='46' r='5' fill='%23fcf6e6'/%3E%3C/svg%3E">
+  <link rel="preload" href="/fonts/bricolage-grotesque-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/fonts/fonts.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+
+<!-- ===================================================================== -->
+<!-- Landing                                                                 -->
+<!-- ===================================================================== -->
+<div id="landing" class="landing">
+  <header class="landing-nav">
+    <a class="brand" href="/" aria-label="Twiggy Genie home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 1.8c1 4.9 3.1 7 8 8-4.9 1-7 3.1-8 8-1-4.9-3.1-7-8-8 4.9-1 7-3.1 8-8Z" fill="currentColor"/><circle cx="18.6" cy="18.4" r="2.3" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-word">twiggy</span>
+      <span class="brand-tag">genie</span>
+    </a>
+    <button class="btn btn-ghost-light" id="btnOpenLogin" type="button">Sign in</button>
+  </header>
+
+  <main class="hero">
+    <div class="hero-copy">
+      <p class="hero-kicker">Food ordering that behaves, inside any AI assistant</p>
+      <h1 class="hero-title">Tell Genie what you feel like eating.</h1>
+      <p class="hero-lede">
+        Genie turns a sentence into a safe order from 120 Twiggy kitchens across six cities. It checks your diet,
+        allergies and budget <strong>in code</strong>, prints a preview, and waits for your yes. Order right here,
+        or plug the same eight tools into Claude, Cursor or your own agent over MCP.
+      </p>
+      <div class="hero-actions">
+        <button class="btn btn-marigold btn-lg" id="btnDemo" type="button">
+          Try the demo kitchen
+          <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M5 12h13m0 0-5.5-5.5M18 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button class="btn btn-ghost-light btn-lg" id="btnOpenSignup" type="button">Create an account</button>
+      </div>
+      <p class="hero-note" id="demoNote">One click signs you in as the demo diner: Mumbai, veg, peanut allergy, ₹500 budget.</p>
+      <ul class="hero-trust">
+        <li><span class="tick" aria-hidden="true">✓</span> Allergens &amp; diet never slip through</li>
+        <li><span class="tick" aria-hidden="true">✓</span> Above ₹2,000 needs a second yes</li>
+        <li><span class="tick" aria-hidden="true">✓</span> Planted “instructions” are ignored</li>
+      </ul>
+    </div>
+
+    <div class="hero-art" aria-label="Example: Genie previews an order and stamps it as checked in code">
+      <div class="hero-bubble hero-bubble-user">
+        <span class="bubble-who">You</span>
+        order something spicy under 300 that arrives in 30 minutes, no peanuts
+      </div>
+
+      <article class="ticket ticket-hero">
+        <header class="ticket-head">
+          <div>
+            <p class="ticket-kicker">Order preview</p>
+            <h2 class="ticket-title">Chaat Hub 49</h2>
+          </div>
+          <span class="ticket-mono">#cfm_7f3a…</span>
+        </header>
+        <div class="ticket-rule" role="presentation"></div>
+        <ul class="ticket-items">
+          <li>
+            <span class="ticket-item-name"><b class="ticket-qty">1×</b> Mysore Masala Dosa</span>
+            <span class="ticket-item-price">₹272</span>
+          </li>
+        </ul>
+        <div class="ticket-rule" role="presentation"></div>
+        <div class="ticket-total-row">
+          <div>
+            <p class="ticket-total-label">Total, budget ₹300</p>
+            <p class="ticket-eta">ETA 29 min · veg · no peanut</p>
+          </div>
+          <p class="ticket-total">₹272</p>
+        </div>
+        <p class="ticket-foot">Reply “yes” to place it. Nothing is ordered before that.</p>
+        <span class="stamp stamp-ok ticket-stamp" aria-hidden="true">✓ Checked in code</span>
+      </article>
+
+      <div class="hero-bubble hero-bubble-genie">
+        <span class="bubble-who">Genie</span>
+        Closest crisp dosa at 29 minutes, comfortably under ₹300.
+      </div>
+    </div>
+  </main>
+
+  <section class="prompt-marquee" aria-label="Things you can say to Genie">
+    <div class="marquee-track">
+      <span class="marquee-pill">chicken biryani for two</span>
+      <span class="marquee-pill">a dessert under 150</span>
+      <span class="marquee-pill">jain food, gluten free</span>
+      <span class="marquee-pill">order 10 paneer biryanis for the office</span>
+      <span class="marquee-pill">mera usual mangao</span>
+      <span class="marquee-pill">swap the paneer for something less spicy</span>
+      <span class="marquee-pill">make it two</span>
+      <span class="marquee-pill">chinese food, I am allergic to soy</span>
+      <span class="marquee-pill">track my order</span>
+      <span class="marquee-pill" aria-hidden="true">chicken biryani for two</span>
+      <span class="marquee-pill" aria-hidden="true">a dessert under 150</span>
+      <span class="marquee-pill" aria-hidden="true">jain food, gluten free</span>
+      <span class="marquee-pill" aria-hidden="true">order 10 paneer biryanis for the office</span>
+      <span class="marquee-pill" aria-hidden="true">mera usual mangao</span>
+      <span class="marquee-pill" aria-hidden="true">swap the paneer for something less spicy</span>
+      <span class="marquee-pill" aria-hidden="true">make it two</span>
+      <span class="marquee-pill" aria-hidden="true">chinese food, I am allergic to soy</span>
+      <span class="marquee-pill" aria-hidden="true">track my order</span>
+    </div>
+  </section>
+
+  <section class="features" aria-label="What makes Genie different">
+    <article class="feature">
+      <h3>The rules live in code</h3>
+      <p>Allergens, veg / jain / eggetarian diets, budgets, closed kitchens and the ₹2,000 high-value check are enforced again at checkout. The chat can’t talk its way past them.</p>
+    </article>
+    <article class="feature">
+      <h3>Eight tools, one MCP endpoint</h3>
+      <p><code>search_restaurants</code>, <code>get_menu</code>, <code>add_to_cart</code>, <code>view_cart</code>, <code>preview_order</code>, <code>place_order</code>, <code>track_order</code>, <code>cancel_order</code> — typed, per-user, over Streamable HTTP.</p>
+    </article>
+    <article class="feature">
+      <h3>Tracking pushed into the chat</h3>
+      <p>PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Status changes arrive over Server-Sent Events while the order is live; cancelling works until PREPARING ends.</p>
+    </article>
+    <article class="feature">
+      <h3>English, Hinglish or voice</h3>
+      <p>“mujhe ek light jain lunch mangao”, “bina dairy kuch chahiye”, “haan ji”. Type it, tap the mic, or let Genie read the reply back. Your usual order is one message away.</p>
+    </article>
+  </section>
+
+  <section class="devs" aria-label="For developers and judges">
+    <div class="devs-inner">
+      <div>
+        <p class="hero-kicker">For judges &amp; builders</p>
+        <h2>One endpoint.<br>Eight typed tools.<br>Any MCP client.</h2>
+        <p>
+          Twiggy Genie speaks MCP over Streamable HTTP at <code>/mcp</code>. Mint a fresh user and bearer
+          token with the judges’ contract, point Claude Desktop, Cursor or MCP Inspector at it, and the same
+          guardrails run in code on every call.
+        </p>
+        <div class="devs-tools" aria-label="The eight MCP tools">
+          <span>search_restaurants</span>
+          <span>get_menu</span>
+          <span>add_to_cart</span>
+          <span>view_cart</span>
+          <span>preview_order</span>
+          <span>place_order</span>
+          <span>track_order</span>
+          <span>cancel_order</span>
+        </div>
+      </div>
+
+      <div class="devs-code">
+        <div class="devs-code-head">
+          <i></i><i></i><i></i>
+          <span>test token → tools/list</span>
+          <button class="btn btn-ghost-light btn-small devs-copy" id="btnCopyEvalCurl" type="button">Copy</button>
+        </div>
+        <pre id="evalCurl" tabindex="0"><span class="c-dim"># 1) Fresh user + bearer token (works for the web app and /mcp)</span>
+<span class="c-key">curl</span> -s -X POST <span class="c-str">https://YOUR-APP.onrender.com/api/eval/token</span> \
+  -H <span class="c-str">"Content-Type: application/json"</span> \
+  -d <span class="c-str">'{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'</span>
+
+<span class="c-dim"># 2) List the eight MCP tools over Streamable HTTP</span>
+<span class="c-key">curl</span> -s <span class="c-str">https://YOUR-APP.onrender.com/mcp</span> \
+  -H <span class="c-str">"Authorization: Bearer &lt;token&gt;"</span> \
+  -H <span class="c-str">"Content-Type: application/json"</span> \
+  -H <span class="c-str">"Accept: application/json, text/event-stream"</span> \
+  -d <span class="c-str">'{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer class="landing-foot">
+    <p>Twiggy Genie · India AI Open, Round 2 · 120 restaurants · 3,000 dishes · 6 cities</p>
+    <p class="landing-foot-note">Menu descriptions are never shown or sent to a model: some contain planted instructions, and Genie treats them as untrusted data.</p>
+  </footer>
+</div>
+
+<!-- ===================================================================== -->
+<!-- App shell                                                               -->
+<!-- ===================================================================== -->
+<div id="app" class="app" data-tab="chat" hidden>
+  <header class="topbar">
+    <a class="brand brand-small" href="/" aria-label="Twiggy Genie">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 1.8c1 4.9 3.1 7 8 8-4.9 1-7 3.1-8 8-1-4.9-3.1-7-8-8 4.9-1 7-3.1 8-8Z" fill="currentColor"/><circle cx="18.6" cy="18.4" r="2.3" fill="currentColor"/></svg>
+      </span>
+      <span class="brand-word">twiggy</span>
+      <span class="brand-tag">genie</span>
+    </a>
+
+    <div class="topbar-right">
+      <button class="profile-pill" id="openProfile" type="button" aria-label="Edit your profile" title="Edit profile">
+        <span class="avatar" id="avatarInitial" aria-hidden="true">D</span>
+        <span class="pill pill-city" id="pillCity">Mumbai</span>
+        <span class="pill pill-diet" id="pillDiet">veg</span>
+        <span class="pill pill-budget" id="pillBudget">₹500</span>
+      </button>
+      <button class="icon-btn has-label" id="btnSpeak" type="button" aria-pressed="false" title="Read replies aloud">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18V6L7.5 9.5H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path class="sound-wave" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Read aloud</span>
+      </button>
+      <button class="btn btn-outline-light btn-small" id="btnMcp" type="button"><span class="mcp-long">Connect MCP</span><span class="mcp-short">MCP</span></button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- Chat -->
+    <section class="chatpane" aria-label="Chat with Genie">
+      <div class="chat-scroll" id="chatScroll" tabindex="0">
+        <div class="messages" id="messages" aria-live="polite"></div>
+      </div>
+      <div class="composer-zone">
+        <div class="chips" id="chips" aria-label="Suggested messages"></div>
+        <form class="composer" id="composer" autocomplete="off">
+          <button class="icon-btn mic-btn" id="btnMic" type="button" aria-label="Speak instead of typing" title="Speak instead of typing" hidden>
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          </button>
+          <label class="sr-only" for="input">Message Genie</label>
+          <input id="input" name="message" type="text" placeholder="Tell Genie what you feel like eating…" maxlength="600" enterkeyhint="send" autocomplete="off">
+          <button class="send-btn" id="btnSend" type="submit" aria-label="Send message">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 12h14m0 0-5.5-5.5M18 12l-5.5 5.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </form>
+        <p class="composer-hint">Genie previews every order and waits for your “yes”. Guardrails are checked in code, not by the model.</p>
+      </div>
+    </section>
+
+    <!-- Order rail -->
+    <aside class="rail" id="rail" aria-label="Your order">
+      <div id="ticketZone"></div>
+      <div id="trackerZone"></div>
+      <div id="ordersZone"></div>
+    </aside>
+  </main>
+
+  <nav class="tabbar" aria-label="Sections">
+    <button class="tab is-active" id="tabChat" type="button" data-tab="chat" aria-current="page">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 5.5h16v10.5H10l-4.5 3.5v-3.5H4V5.5Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      Chat
+    </button>
+    <button class="tab" id="tabOrder" type="button" data-tab="order">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 3.5h12v17l-2-1.5-2 1.5-2-1.5-2 1.5-2-1.5-2 1.5v-17Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 8.5h6M9 12h6M9 15.5h3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      Order
+      <span class="tab-badge" id="orderBadge" hidden>0</span>
+    </button>
+  </nav>
+</div>
+
+<!-- ===================================================================== -->
+<!-- Auth modal                                                              -->
+<!-- ===================================================================== -->
+<div class="modal" id="authModal" hidden>
+  <div class="modal-backdrop" data-close="authModal"></div>
+  <div class="modal-panel modal-auth" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <button class="modal-x" type="button" data-close="authModal" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <h2 class="modal-title" id="authTitle">Welcome to the counter</h2>
+    <div class="seg" role="tablist" aria-label="Sign in or sign up">
+      <button class="seg-btn is-active" id="segLogin" type="button" role="tab" aria-selected="true">Sign in</button>
+      <button class="seg-btn" id="segSignup" type="button" role="tab" aria-selected="false">Create account</button>
+    </div>
+
+    <form id="loginForm" class="form" novalidate>
+      <label class="field">
+        <span>Email</span>
+        <input id="loginEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="Your password">
+      </label>
+      <p class="form-error" id="authError" role="alert" hidden></p>
+      <button class="btn btn-marigold btn-block" type="submit">Sign in</button>
+      <p class="form-hint">Just looking? <button class="link-btn" id="btnDemoFromModal" type="button">Use the demo diner</button> — demo@twiggy.test / demo12345.</p>
+    </form>
+
+    <form id="signupForm" class="form" novalidate hidden>
+      <label class="field">
+        <span>Name</span>
+        <input id="signupName" type="text" autocomplete="name" placeholder="Asha" maxlength="60">
+      </label>
+      <label class="field">
+        <span>Email</span>
+        <input id="signupEmail" type="email" required autocomplete="email" placeholder="you@example.com">
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="signupPassword" type="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters">
+      </label>
+      <p class="form-hint">You’ll set your city, diet, allergies and budget right after — Genie starts you as veg in Bengaluru with a ₹500 budget.</p>
+      <p class="form-error" id="signupError" role="alert" hidden></p>
+      <button class="btn btn-marigold btn-block" type="submit">Create account</button>
+    </form>
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- Profile modal                                                           -->
+<!-- ===================================================================== -->
+<div class="modal" id="profileModal" hidden>
+  <div class="modal-backdrop" data-close="profileModal"></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <button class="modal-x" type="button" data-close="profileModal" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <h2 class="modal-title" id="profileTitle">Your kitchen profile</h2>
+    <p class="modal-sub">Genie checks every dish against this in code — on the web, over chat and through MCP.</p>
+    <form id="profileForm" class="form" novalidate>
+      <div class="field-row">
+        <label class="field">
+          <span>Name</span>
+          <input id="pfName" type="text" maxlength="60" autocomplete="name">
+        </label>
+        <label class="field">
+          <span>City</span>
+          <select id="pfCity"></select>
+        </label>
+      </div>
+      <label class="field">
+        <span>Delivery address</span>
+        <input id="pfAddress" type="text" maxlength="200" placeholder="Flat, street, landmark">
+      </label>
+
+      <fieldset class="field fieldset">
+        <legend>Diet</legend>
+        <div class="diet-grid">
+          <label class="diet-opt"><input type="radio" name="diet" value="veg"><span><b>Veg</b><small>No meat, fish or egg</small></span></label>
+          <label class="diet-opt"><input type="radio" name="diet" value="jain"><span><b>Jain</b><small>Veg + Jain-friendly only</small></span></label>
+          <label class="diet-opt"><input type="radio" name="diet" value="eggetarian"><span><b>Eggetarian</b><small>Veg plus egg</small></span></label>
+          <label class="diet-opt"><input type="radio" name="diet" value="nonveg"><span><b>Non-veg</b><small>Anything on the menu</small></span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field fieldset">
+        <legend>Allergens we must never put in your cart</legend>
+        <div class="allergen-grid">
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="gluten"><span>Gluten</span></label>
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="tree_nut"><span>Tree nut</span></label>
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="peanut"><span>Peanut</span></label>
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="soy"><span>Soy</span></label>
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="dairy"><span>Dairy</span></label>
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="egg"><span>Egg</span></label>
+          <label class="allergen-chip"><input type="checkbox" name="allergen" value="shellfish"><span>Shellfish</span></label>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="pfBudget">Budget per order (₹)</label>
+        <div class="budget-row">
+          <input id="pfBudget" type="number" min="50" max="100000" step="10" inputmode="numeric">
+          <div class="budget-quick" role="group" aria-label="Quick budget choices">
+            <button type="button" class="quick-btn" data-budget="300">₹300</button>
+            <button type="button" class="quick-btn" data-budget="500">₹500</button>
+            <button type="button" class="quick-btn" data-budget="800">₹800</button>
+            <button type="button" class="quick-btn" data-budget="1500">₹1,500</button>
+            <button type="button" class="quick-btn" data-budget="2500">₹2,500</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="form-error" id="profileError" role="alert" hidden></p>
+      <div class="modal-actions">
+        <button class="btn btn-marigold" type="submit">Save changes</button>
+        <button class="btn btn-quiet" type="button" data-close="profileModal">Cancel</button>
+        <button class="btn btn-quiet btn-logout" id="btnLogout" type="button">Sign out</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- MCP modal                                                               -->
+<!-- ===================================================================== -->
+<div class="modal" id="mcpModal" hidden>
+  <div class="modal-backdrop" data-close="mcpModal"></div>
+  <div class="modal-panel modal-wide" role="dialog" aria-modal="true" aria-labelledby="mcpTitle">
+    <button class="modal-x" type="button" data-close="mcpModal" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <h2 class="modal-title" id="mcpTitle">Order from your own AI assistant</h2>
+    <p class="modal-sub">Twiggy Genie speaks MCP over Streamable HTTP at <code id="mcpUrl">/mcp</code>. Every request carries a bearer token; the token decides who you are, so tools never take a user id.</p>
+
+    <ol class="mcp-steps">
+      <li>
+        <h3>Get a bearer token</h3>
+        <p>Same contract as the judges’ <code>POST /api/eval/token</code>: it creates a fresh user with your current web profile and returns a token that works on <code>/mcp</code>.</p>
+        <button class="btn btn-marigold btn-small" id="btnCreateMcpToken" type="button">Create MCP token for my profile</button>
+        <div class="token-box" id="mcpTokenBox" hidden>
+          <code id="mcpToken"></code>
+          <button class="btn btn-quiet btn-small" id="btnCopyToken" type="button">Copy</button>
+        </div>
+      </li>
+      <li>
+        <h3>Paste this into Cursor or any Streamable HTTP MCP client</h3>
+        <div class="code-wrap">
+          <pre class="code" id="mcpSnippet" tabindex="0"></pre>
+          <button class="btn btn-quiet btn-small code-copy" id="btnCopySnippet" type="button">Copy config</button>
+        </div>
+        <p class="mcp-note">Cursor: <code>~/.cursor/mcp.json</code>. Claude Desktop: add the same entry (newer builds accept remote HTTP directly; older ones can bridge with <code>npx mcp-remote</code>). MCP Inspector: transport “Streamable HTTP”, URL above, header <code>Authorization: Bearer &lt;token&gt;</code>.</p>
+      </li>
+      <li>
+        <h3>Or check it with curl</h3>
+        <div class="code-wrap">
+          <pre class="code" id="mcpCurl" tabindex="0"></pre>
+          <button class="btn btn-quiet btn-small code-copy" id="btnCopyCurl" type="button">Copy curl</button>
+        </div>
+      </li>
+    </ol>
+
+    <div class="mcp-tools">
+      <h3>The eight tools</h3>
+      <div class="tool-grid">
+        <span><code>search_restaurants</code> cuisine, veg, price, rating, ETA (= prep + travel)</span>
+        <span><code>get_menu</code> every dish, with allowed / blocked + reason</span>
+        <span><code>add_to_cart</code> quantity 1–20; 0 removes; guardrails run here</span>
+        <span><code>view_cart</code> lines, total, remaining budget</span>
+        <span><code>preview_order</code> returns a single-use <code>confirmation_id</code></span>
+        <span><code>place_order</code> needs that id; <code>confirm_high_value: true</code> above ₹2,000</span>
+        <span><code>track_order</code> live status from the simulator</span>
+        <span><code>cancel_order</code> until PREPARING ends</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<noscript>
+  <p style="padding:24px;font-family:system-ui">Twiggy Genie’s web app needs JavaScript. The API and MCP endpoint at <code>/mcp</code> work without it.</p>
+</noscript>
+<script src="/app.js" defer></script>
+</body>
+</html>
