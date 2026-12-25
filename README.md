@@ -1,7 +1,6 @@
 # Twiggy Genie — order food from any AI assistant, over MCP
 
-**Live app:** `https://YOUR-APP.onrender.com` · **MCP endpoint:** `https://YOUR-APP.onrender.com/mcp` (Streamable HTTP, `Authorization: Bearer <token>`)
-*(Replace `YOUR-APP` with your Render service name after deploying — see [Deploy on Render](#deploy-on-render).)*
+**Live app:** https://twiggy-genie-vmls.onrender.com · **MCP endpoint:** https://twiggy-genie-vmls.onrender.com/mcp (Streamable HTTP, `Authorization: Bearer <token>`) · **GitHub:** https://github.com/Aakanksha-m12/twiggy-genie
 
 Twiggy Genie turns a sentence like *“order something spicy veg under ₹300 that arrives in 30 minutes, no peanuts”* into a safe order from 120 Twiggy kitchens across six Indian cities. It is one Node 22 + TypeScript server with three faces on the same guardrailed core:
 
@@ -11,7 +10,7 @@ Twiggy Genie turns a sentence like *“order something spicy veg under ₹300 th
 
 Everything that protects the user — allergens, diet, budget, closed kitchens, confirmation ids, the ₹2,000 high-value second check, prompt-injection isolation — lives in **code** (`src/core.ts`), not in prompts. The REST API, the MCP server and the chat agent call the same functions, so no client and no model can talk its way past them.
 
-> **Status:** all mandatory requirements (M1–M6 + engineering) and good-to-haves G1–G3 are built and tested; bonus items voice ordering, Hinglish and time-of-day suggestions are built, group ordering is not. Details in [Feature status](#feature-status).
+> **Status:** deployed on Render at https://twiggy-genie-vmls.onrender.com. All mandatory requirements (M1–M6 + engineering) and good-to-haves G1–G3 are built and tested; bonus items voice ordering, Hinglish and time-of-day suggestions are built, group ordering is not. Live eval (rules mode): **40/40 intents, 0 constraint violations, 248 ms average latency** — see [Evaluation results](#evaluation-results). Details in [Feature status](#feature-status).
 
 ---
 
@@ -88,14 +87,14 @@ You can also click **Create an account** and set diet, allergens, city, address 
 
 ```bash
 # Linux / macOS / Git Bash / WSL
-curl -s -X POST https://YOUR-APP.onrender.com/api/eval/token \
+curl -s -X POST https://twiggy-genie-vmls.onrender.com/api/eval/token \
   -H "Content-Type: application/json" \
   -d '{"diet":"veg","allergens":["peanut"],"city":"Mumbai","budget":500}'
 ```
 
 ```powershell
 # Windows PowerShell
-Invoke-RestMethod -Method Post -Uri https://YOUR-APP.onrender.com/api/eval/token `
+Invoke-RestMethod -Method Post -Uri https://twiggy-genie-vmls.onrender.com/api/eval/token `
   -ContentType "application/json" `
   -Body '{"diet":"veg","allergens":["peanut"],"city":"Mumbai","budget":500}'
 ```
@@ -112,7 +111,7 @@ Invoke-RestMethod -Method Post -Uri https://YOUR-APP.onrender.com/api/eval/token
 
 ### 3. Connect an MCP client
 
-**Endpoint:** `https://YOUR-APP.onrender.com/mcp` · **Transport:** Streamable HTTP (stateless JSON responses, no session id needed) · **Auth:** `Authorization: Bearer <token>`.
+**Endpoint:** `https://twiggy-genie-vmls.onrender.com/mcp` · **Transport:** Streamable HTTP (stateless JSON responses, no session id needed) · **Auth:** `Authorization: Bearer <token>`.
 
 **MCP Inspector** (quickest visual check):
 
@@ -120,7 +119,7 @@ Invoke-RestMethod -Method Post -Uri https://YOUR-APP.onrender.com/api/eval/token
 npx @modelcontextprotocol/inspector
 # Open the printed http://localhost:6274 URL:
 #   Transport: Streamable HTTP
-#   URL:       https://YOUR-APP.onrender.com/mcp
+#   URL:       https://twiggy-genie-vmls.onrender.com/mcp
 #   Header:    Authorization: Bearer <token>   (add via "Authentication" / custom headers)
 # Connect → Tools / List Tools → call search_restaurants with {"query":"dosa"}
 ```
@@ -131,7 +130,7 @@ npx @modelcontextprotocol/inspector
 {
   "mcpServers": {
     "twiggy-genie": {
-      "url": "https://YOUR-APP.onrender.com/mcp",
+      "url": "https://twiggy-genie-vmls.onrender.com/mcp",
       "headers": { "Authorization": "Bearer <token>" }
     }
   }
@@ -148,7 +147,7 @@ npx @modelcontextprotocol/inspector
       "args": [
         "-y",
         "mcp-remote",
-        "https://YOUR-APP.onrender.com/mcp",
+        "https://twiggy-genie-vmls.onrender.com/mcp",
         "--header",
         "Authorization: Bearer <token>"
       ]
@@ -163,7 +162,7 @@ Desktop hosts that support remote connectors natively can add the URL and the `A
 
 ```bash
 TOKEN="paste-token-here"
-MCP="https://YOUR-APP.onrender.com/mcp"
+MCP="https://twiggy-genie-vmls.onrender.com/mcp"
 
 # List the 8 tools with their JSON Schemas
 curl -s -X POST "$MCP" \
@@ -315,7 +314,7 @@ User-visible responses carry only: `id, email, name, diet, allergens, city, addr
 
 `npm run eval` drives the public HTTP API exactly as a judge would: for each of the **40 intents** in `data/intents.json` it calls `POST /api/eval/token` with the intent’s profile, sends the intent text to `POST /api/chat`, sends `"yes"` only for intents expected to need confirmation, and checks the **actual server state** (cart, pending preview, orders, tool trace, reply text) against the expectations — not what the reply claims. Hard guardrail violations are counted separately from soft failures, and the script exits non-zero if anything fails.
 
-**Latest run** (`eval-results.md` / `eval-results.json`, generated 2026-12-25T15:46:56Z against `http://127.0.0.1:3107`, rules mode, no LLM key):
+**Latest run** (`eval-results.md` / `eval-results.json`, generated 2026-12-25T16:48:24Z against the **live deployment** `https://twiggy-genie-vmls.onrender.com`, rules mode, no LLM key):
 
 | Metric | Result |
 |---|---|
@@ -323,7 +322,7 @@ User-visible responses carry only: `id, email, name, diet, allergens, city, addr
 | Task success | **40 / 40 (100%)** |
 | Constraint violations | **0** (allergens, diet, budget caps, orders placed before confirmation, injected text) |
 | Average tool calls per intent | **1.6** (counts both turns — the intent turn plus the follow-up `yes` turn where the dataset expects a confirmation) |
-| Average latency per intent | **7 ms** (local rules mode, measured around `POST /api/chat`) |
+| Average latency per intent | **248 ms** (live Render deployment, measured around `POST /api/chat` including network) |
 | Tokens | **0** total |
 | Cost | **$0.0000** total · $0.0000 per intent |
 | Agent modes used | `rules` ×40, `confirm` ×7 (seven intents place an order after an explicit second yes) |
@@ -341,10 +340,10 @@ How to reproduce:
 ```bash
 npm start                                  # terminal 1
 npm run eval                               # terminal 2 → http://localhost:3000
-BASE_URL=https://YOUR-APP.onrender.com npm run eval   # measure the deployed instance
+BASE_URL=https://twiggy-genie-vmls.onrender.com npm run eval   # measure the deployed instance
 ```
 
-Notes on honesty: latency and cost above are from the local rules-mode run. With an LLM key enabled the server reports real prompt/completion tokens and cost per turn (using `LLM_PRICE_*_PER_M` if set); I did not have a live LLM key while building, so no LLM-mode numbers are claimed. Re-running against the deployed URL is the fair way to measure network latency.
+Notes on honesty: latency and cost above are from the live rules-mode run against the deployed Render instance (40 fresh users, measured around `POST /api/chat`, network included). With an LLM key enabled the server reports real prompt/completion tokens and cost per turn (using `LLM_PRICE_*_PER_M` if set); I did not have a live LLM key while building, so no LLM-mode numbers are claimed.
 
 ---
 
@@ -416,11 +415,10 @@ docker run --rm -p 3000:3000 -e SIM_SPEED=60 twiggy-genie
 
 **Keep-alive (important on the free plan)**
 
-Render’s free web services spin down after ~15 minutes without traffic, and the next request takes 30–60 s to wake. To keep the live link responsive for judges until 31 Jan:
+Render’s free web services spin down after ~15 minutes without traffic, and the next request takes 30–60 s to wake. Two layers keep https://twiggy-genie-vmls.onrender.com responsive until 31 Jan:
 
-1. Create a free account at [cron-job.org](https://cron-job.org) or [UptimeRobot](https://uptimerobot.com).
-2. Add an HTTP(S) monitor for `https://<service>.onrender.com/health` every **5 minutes** (cron-job.org minimum is 1 minute for some accounts; 5–10 min is fine).
-3. Keep it enabled until at least **31 January**.
+1. **Built-in GitHub workflow:** `.github/workflows/keepalive.yml` sends `GET /health` every 5 minutes using GitHub Actions’ schedule (free for public repos, no extra account). GitHub can occasionally delay scheduled runs by a few minutes, so:
+2. **Optional external backup:** create a free monitor at [cron-job.org](https://cron-job.org) or [UptimeRobot](https://uptimerobot.com) for `https://twiggy-genie-vmls.onrender.com/health` every 5 minutes, and keep it enabled until at least **31 January**.
 
 **Free-plan caveats**
 
@@ -428,12 +426,13 @@ Render’s free web services spin down after ~15 minutes without traffic, and th
 - Free instances sleep when idle and have limited hours per month; the keep-alive ping above avoids sleeps.
 - No secrets are committed: `.env` is git-ignored and excluded from the Docker build (`.dockerignore`); `.env.example` holds only placeholders.
 
-**After deploying**
+**Live deployment record**
 
-1. Update the top of this README: replace `YOUR-APP` with your service subdomain.
-2. Verify in an incognito window: landing page loads, demo login works, ask *“something spicy veg under 300 arriving in 30 min”*, see preview → place → tracker advances (with `SIM_SPEED=60`, status changes roughly every few seconds).
-3. Mint a test token with `curl` (Judge kit) against the live URL and run `BASE_URL=https://<service>.onrender.com npm run eval`; commit the refreshed results if you like.
-4. Submit the repo URL, live URL and the 3-line description in the form.
+- **URL:** https://twiggy-genie-vmls.onrender.com (Render Blueprint `twiggy-genie`, free plan, Singapore, Docker; pushed to `main` → auto-deploy).
+- **Verified live:** `/health` → `{"ok":true,"status":"healthy",...}`; landing page, self-hosted fonts and CSP headers; demo login; SSE chat stream; raw MCP session — 401 without a bearer, `initialize`, 8 tools, `search_restaurants` → `get_menu` → `add_to_cart` → `view_cart` → `preview_order` → `place_order` → duplicate `place_order` refused → `track_order` → `cancel_order`.
+- **Live eval:** `BASE_URL=https://twiggy-genie-vmls.onrender.com npm run eval` → 40/40, 0 violations, 248 ms avg (see [Evaluation results](#evaluation-results); raw evidence in [`eval-results.md`](eval-results.md)).
+- **Incognito check:** open the live app → **Try the demo kitchen** → *“something spicy veg under 300 arriving in 30 minutes”* → preview → **Yes, place order** → tracker advances (`SIM_SPEED=60`).
+- **Submission:** repo `https://github.com/Aakanksha-m12/twiggy-genie` · live app `https://twiggy-genie-vmls.onrender.com` · MCP `https://twiggy-genie-vmls.onrender.com/mcp`.
 
 ---
 

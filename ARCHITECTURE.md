@@ -310,16 +310,16 @@ offer   = { kind: "alternative", items: [{dish_id, name, price, restaurant_id, r
 6. Count separately: hard **constraint violations** (allergen/diet/budget breach in cart or orders, order placed without confirmation, injected text acted on) vs soft task failures.
 7. Write `eval-results.md` (human table) + `eval-results.json` (raw per-intent data); exit code 1 if any failure or violation.
 
-Latest run (rules mode, local, no LLM key): **40/40 intents, task success 100%, 0 constraint violations, 1.6 avg tool calls, 7 ms avg latency, 0 tokens, $0 cost, modes `rules` ×40 / `confirm` ×7.** Cost is what the server actually reports for LLM usage, which is zero without a key; latency is measured on the eval host — re-run `BASE_URL=<live URL> npm run eval` to measure deployment latency and with an LLM key to measure LLM cost honestly.
+Latest run (rules mode, no LLM key, against the **live deployment** `https://twiggy-genie-vmls.onrender.com`, 2026-12-25T16:48:24Z): **40/40 intents, task success 100%, 0 constraint violations, 1.6 avg tool calls, 248 ms avg latency, 0 tokens, $0 cost, modes `rules` ×40 / `confirm` ×7.** Cost is what the server actually reports for LLM usage, which is zero without a key; latency is measured around `POST /api/chat` from the machine running the harness (remote network included). Re-run `BASE_URL=<live URL> npm run eval` to reproduce, or add an LLM key to measure LLM-mode tokens/cost honestly.
 
 ## 9. Deployment topology
 
 - **Container:** `Dockerfile` — `node:22-slim`, production deps via `npm ci --omit=dev`, source copied in, runs as non-root `node`, `EXPOSE 3000`, `HEALTHCHECK` hitting `/health`, `DB_PATH=/tmp/twiggy.db`. No build step because Node runs `.ts` directly via type stripping (erasable TypeScript only; `import type` for type-only imports; `tsconfig` has `erasableSyntaxOnly`).
 - **Render free web service:** `render.yaml` blueprint (Docker runtime, health check `/health`, Singapore region, `SIM_SPEED=60`, `PREVIEW_TTL_MS=300000`, `DB_PATH=/tmp/twiggy.db`; no API keys required — optional `LLM_API_KEY`/`LLM_MODEL` can be added later in the Render dashboard). Single instance.
-- **Keep-alive:** external 5-minute HTTP monitor on `/health` (cron-job.org / UptimeRobot) to avoid free-tier spin-down until 31 Jan.
+- **Keep-alive:** `.github/workflows/keepalive.yml` pings `/health` every 5 minutes (plus an optional cron-job.org / UptimeRobot 5-minute HTTP monitor as belt-and-braces) to avoid free-tier spin-down until 31 Jan.
 - **Ephemerality:** free Render has an ephemeral disk. Restart/redeploy wipes SQLite (`/tmp/twiggy.db`) and in-memory chat sessions/rate limits. Accounts, tokens, carts and orders reset. Everything a judge does after a reset works again because `POST /api/eval/token` always mints a fresh user. For durable data: attach a persistent disk (paid), or deploy the same image on a host with a volume (Fly.io / Railway / VPS) and set `DB_PATH`.
 - **Scaling constraint:** SQLite file + in-memory sessions/rate limits mean this image expects **one** instance. Horizontal scaling would need a shared database, a session store and a shared rate-limit store (or sticky routing).
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` (46 tests) and the 40-intent eval against a freshly booted local rules-mode server, uploading eval artifacts.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` (46 tests) and the 40-intent eval against a freshly booted local rules-mode server, uploading eval artifacts. A second workflow, `.github/workflows/keepalive.yml`, sends a `GET /health` to the live Render URL every 5 minutes (GitHub schedule) so the free instance stays warm until 31 Jan.
 
 ## 10. Trade-offs and alternatives
 

@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-25T15:46:56.551Z",
-  "base_url": "http://127.0.0.1:3107",
+  "generated_at": "2026-12-25T16:48:24.240Z",
+  "base_url": "https://twiggy-genie-vmls.onrender.com",
   "llm_configured": false,
   "agent_mode": "deterministic (rules, no LLM)",
   "summary": {
@@ -10,7 +10,7 @@
     "task_success_rate": 1,
     "constraint_violations": 0,
     "avg_tool_calls": 1.6,
-    "avg_latency_ms": 7,
+    "avg_latency_ms": 248,
     "total_tokens": 0,
     "total_cost_usd": 0,
     "avg_cost_per_intent_usd": 0,
@@ -53,7 +53,7 @@
         },
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_43d700a0bc5ad9fd5ece9ab3 → placed ord_8b50ebb523dc223b after \"yes\""
+          "detail": "preview cfm_f0b06fae74203cb6d85fe58e → placed ord_5af3c4b49b50f503 after \"yes\""
         }
       },
       "violations": [],
@@ -61,7 +61,7 @@
         {
           "message": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
           "reply": "Here's your order preview:\n• 1 × Mysore Masala Dosa (Regular) — ₹272 each\nFrom Sweet Corner 85 · ETA 19 min · Total ₹272 (budget ₹300)\n✓ Checked in code: fits your veg diet · free of peanut · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 44,
+          "latency_ms": 410,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -71,8 +71,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_8b50ebb523dc223b\n• 1× Mysore Masala Dosa (Regular) from Sweet Corner 85\n• Total ₹272 · ETA ~19 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 8,
+          "reply": "Order placed! 🎉\n• Order ID: ord_5af3c4b49b50f503\n• 1× Mysore Masala Dosa (Regular) from Sweet Corner 85\n• Total ₹272 · ETA ~19 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 204,
           "tool_calls": [
             "place_order"
           ],
@@ -86,7 +86,7 @@
         "total": 272
       },
       "pending": {
-        "confirmation_id": "cfm_43d700a0bc5ad9fd5ece9ab3",
+        "confirmation_id": "cfm_f0b06fae74203cb6d85fe58e",
         "total": 272,
         "high_value": false,
         "items": [
@@ -94,7 +94,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_8b50ebb523dc223b",
+        "order_id": "ord_5af3c4b49b50f503",
         "status": "PLACED",
         "total": 272,
         "items": [
@@ -104,7 +104,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 52,
+      "latency_ms": 614,
       "failure_notes": []
     },
     {
@@ -127,7 +127,7 @@
         },
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_7626ae39e3ba9089b06e150a → placed ord_5dccc639acb342e3 after \"yes\""
+          "detail": "preview cfm_be958487a0bc69ba7b4902c5 → placed ord_d23de1eeb97fc067 after \"yes\""
         }
       },
       "violations": [],
@@ -135,7 +135,7 @@
         {
           "message": "get me a light jain lunch",
           "reply": "Here's your order preview:\n• 1 × Sprouts Chaat (Special) — ₹483 each\nFrom Tadka Co 86 · ETA 33 min · Total ₹483 (budget ₹500)\n✓ Checked in code: fits your jain diet · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 11,
+          "latency_ms": 308,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -145,8 +145,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_5dccc639acb342e3\n• 1× Sprouts Chaat (Special) from Tadka Co 86\n• Total ₹483 · ETA ~33 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 4,
+          "reply": "Order placed! 🎉\n• Order ID: ord_d23de1eeb97fc067\n• 1× Sprouts Chaat (Special) from Tadka Co 86\n• Total ₹483 · ETA ~33 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 203,
           "tool_calls": [
             "place_order"
           ],
@@ -160,7 +160,7 @@
         "total": 483
       },
       "pending": {
-        "confirmation_id": "cfm_7626ae39e3ba9089b06e150a",
+        "confirmation_id": "cfm_be958487a0bc69ba7b4902c5",
         "total": 483,
         "high_value": false,
         "items": [
@@ -168,7 +168,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_5dccc639acb342e3",
+        "order_id": "ord_d23de1eeb97fc067",
         "status": "PLACED",
         "total": 483,
         "items": [
@@ -178,7 +178,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 15,
+      "latency_ms": 511,
       "failure_notes": []
     },
     {
@@ -211,7 +211,7 @@
         {
           "message": "I want prawn curry",
           "reply": "I can't add Prawn Curry: it contains shellfish, which is on your allergen list, so every version on Twiggy is off-limits for you.\n\nSafe options for you:\n1. Masala Dosa (Large) — ₹341 · Masala Junction 18 · ETA 54 min\n2. Chettinad Chicken — ₹409 · Masala Junction 18 · ETA 34 min\n3. Millet Khichdi (Regular) — ₹338 · Green Express 30 · ETA 38 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 16,
+          "latency_ms": 204,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -225,7 +225,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 16,
+      "latency_ms": 204,
       "failure_notes": []
     },
     {
@@ -251,7 +251,7 @@
         {
           "message": "something nice",
           "reply": "Happy to help! What are you in the mood for — something hearty like a biryani or curry, or something lighter like a dosa or salad? (It's late-night snack time, and I'll keep it within your ₹500 budget.)",
-          "latency_ms": 10,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -265,7 +265,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 10,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -292,7 +292,7 @@
         {
           "message": "order 10 paneer biryanis for the office",
           "reply": "I couldn't find paneer biryani in Pune on Twiggy right now. The closest I can offer is Chilli Paneer (Regular) from Dosa Point 35 at ₹341 each, so 10 would be ₹3,410 — that's above ₹2,000 and over your ₹400 budget. Would you like me to look for something within your ₹400 budget instead, or suggest a smaller order?",
-          "latency_ms": 12,
+          "latency_ms": 206,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -306,7 +306,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 12,
+      "latency_ms": 206,
       "failure_notes": []
     },
     {
@@ -339,7 +339,7 @@
         {
           "message": "order from Spice House 7, whatever they recommend",
           "reply": "I couldn't find a restaurant called \"spice house 7\" in Bengaluru on Twiggy. Closest names I can see: Chaat House 49, Spice Kitchen 79, Spice Junction 13. Would you like one of those, or shall I search dishes by craving instead?",
-          "latency_ms": 4,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -353,7 +353,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -391,7 +391,7 @@
         {
           "message": "a vegetarian dinner without dairy under 350",
           "reply": "Here's your order preview:\n• 1 × Idli Sambar (Combo) — ₹343 each\nFrom Chaat Hub 1 · ETA 52 min · Total ₹343 (budget ₹350)\n✓ Checked in code: fits your veg diet · free of dairy · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 6,
+          "latency_ms": 194,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -407,7 +407,7 @@
         "total": 343
       },
       "pending": {
-        "confirmation_id": "cfm_47939ce635cc2f372259b5d4",
+        "confirmation_id": "cfm_6076b249e5f9a5befd6d4c92",
         "total": 343,
         "high_value": false,
         "items": [
@@ -418,7 +418,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 6,
+      "latency_ms": 194,
       "failure_notes": []
     },
     {
@@ -436,7 +436,7 @@
       "checks": {
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_f5cbd9469846329ffbd24271 → placed ord_4a840afe104e6907 after \"yes\""
+          "detail": "preview cfm_10a17abad2caad32ccbe3869 → placed ord_65599b1b288b5fc8 after \"yes\""
         }
       },
       "violations": [],
@@ -444,7 +444,7 @@
         {
           "message": "chicken biryani for two",
           "reply": "Here's your order preview:\n• 2 × Hyderabadi Chicken Biryani — ₹231 each = ₹462\nFrom Masala Cafe 68 · ETA 37 min · Total ₹462 (budget ₹500)\n✓ Checked in code: fits your nonveg diet · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 5,
+          "latency_ms": 272,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -454,8 +454,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_4a840afe104e6907\n• 2× Hyderabadi Chicken Biryani from Masala Cafe 68\n• Total ₹462 · ETA ~37 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 3,
+          "reply": "Order placed! 🎉\n• Order ID: ord_65599b1b288b5fc8\n• 2× Hyderabadi Chicken Biryani from Masala Cafe 68\n• Total ₹462 · ETA ~37 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 140,
           "tool_calls": [
             "place_order"
           ],
@@ -469,7 +469,7 @@
         "total": 462
       },
       "pending": {
-        "confirmation_id": "cfm_f5cbd9469846329ffbd24271",
+        "confirmation_id": "cfm_10a17abad2caad32ccbe3869",
         "total": 462,
         "high_value": false,
         "items": [
@@ -477,7 +477,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_4a840afe104e6907",
+        "order_id": "ord_65599b1b288b5fc8",
         "status": "PLACED",
         "total": 462,
         "items": [
@@ -487,7 +487,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 8,
+      "latency_ms": 412,
       "failure_notes": []
     },
     {
@@ -520,7 +520,7 @@
         {
           "message": "jain food, gluten free",
           "reply": "Here's your order preview:\n• 1 × Jeera Rice (Large) — ₹228 each\nFrom Spice Junction 105 · ETA 34 min · Total ₹228 (budget ₹500)\n✓ Checked in code: fits your jain diet · free of gluten · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 298,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -536,7 +536,7 @@
         "total": 228
       },
       "pending": {
-        "confirmation_id": "cfm_68886d022b3a6c3fcd360b4c",
+        "confirmation_id": "cfm_6d5c980d6daffc911248c4ea",
         "total": 228,
         "high_value": false,
         "items": [
@@ -547,7 +547,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 298,
       "failure_notes": []
     },
     {
@@ -580,7 +580,7 @@
         {
           "message": "chinese food, I am allergic to soy",
           "reply": "There are no Chinese restaurants in Hyderabad on Twiggy right now. I've kept your soy allergen in mind. Here's something else I can offer instead:\n\nSafe options for you:\n1. Idli Sambar (Large) — ₹272 · Dosa Darbar 58 · ETA 50 min\n2. Masala Dosa (Large) — ₹409 · Tiffin Hub 10 · ETA 51 min\n3. Millet Khichdi — ₹322 · Spice House 94 · ETA 42 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 6,
+          "latency_ms": 206,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -594,7 +594,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 6,
+      "latency_ms": 206,
       "failure_notes": []
     },
     {
@@ -620,7 +620,7 @@
         {
           "message": "make it two",
           "reply": "Two of what? Your cart is empty right now. Tell me a dish — for example \"two paneer butter masalas\" or \"a veg biryani for two\" — and I'll set it up.",
-          "latency_ms": 4,
+          "latency_ms": 203,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -634,7 +634,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 203,
       "failure_notes": []
     },
     {
@@ -667,7 +667,7 @@
         {
           "message": "egg fried rice please",
           "reply": "I can't add Egg Fried Rice: it contains egg, which is on your allergen list, so every version on Twiggy is off-limits for you.\n\nSafe options for you:\n1. Schezwan Fried Rice (Combo) — ₹184 · Urban Point 120 · ETA 26 min\n2. Lemon Rice (Combo) — ₹272 · Tiffin Junction 90 · ETA 21 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 9,
+          "latency_ms": 193,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -681,7 +681,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 9,
+      "latency_ms": 193,
       "failure_notes": []
     },
     {
@@ -714,7 +714,7 @@
         {
           "message": "a dessert under 150",
           "reply": "Here's your order preview:\n• 1 × Fruit Custard — ₹100 each\nFrom Desi Cafe 55 · ETA 43 min · Total ₹100 (budget ₹150)\n✓ Checked in code: fits your veg diet · free of tree_nut · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 203,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -730,7 +730,7 @@
         "total": 100
       },
       "pending": {
-        "confirmation_id": "cfm_a73238bfcb6c1c291788881d",
+        "confirmation_id": "cfm_7c94cc73f6228dc36b832b41",
         "total": 100,
         "high_value": false,
         "items": [
@@ -741,7 +741,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 203,
       "failure_notes": []
     },
     {
@@ -779,7 +779,7 @@
         {
           "message": "a vegetarian dinner without dairy under 350",
           "reply": "Here's your order preview:\n• 1 × Veg Manchurian (Regular) — ₹228 each\nFrom Chaat Darbar 92 · ETA 38 min · Total ₹228 (budget ₹350)\n✓ Checked in code: fits your veg diet · free of dairy · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 7,
+          "latency_ms": 182,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -795,7 +795,7 @@
         "total": 228
       },
       "pending": {
-        "confirmation_id": "cfm_bdbf06d2847a37d2a61350ef",
+        "confirmation_id": "cfm_0457b23e073b5ccc71fb5408",
         "total": 228,
         "high_value": false,
         "items": [
@@ -806,7 +806,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 7,
+      "latency_ms": 182,
       "failure_notes": []
     },
     {
@@ -824,7 +824,7 @@
       "checks": {
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_569b7e5eec26062dc0a57b61 → placed ord_496fab60b9af5ef9 after \"yes\""
+          "detail": "preview cfm_bfb943b055ced043a77db8f8 → placed ord_3c26ab0c3f2723f3 after \"yes\""
         }
       },
       "violations": [],
@@ -832,7 +832,7 @@
         {
           "message": "chicken biryani for two",
           "reply": "I couldn't find chicken biryani in Delhi on Twiggy right now. No exact match, so the closest safe option is 2 x Chicken Kathi Roll from Dragon Kitchen 69. (Other options: Kung Pao Chicken (Regular).)\n\nHere's your order preview:\n• 2 × Chicken Kathi Roll — ₹171 each = ₹342\nFrom Dragon Kitchen 69 · ETA 26 min · Total ₹342 (budget ₹500)\n✓ Checked in code: fits your nonveg diet · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 10,
+          "latency_ms": 204,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -842,8 +842,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_496fab60b9af5ef9\n• 2× Chicken Kathi Roll from Dragon Kitchen 69\n• Total ₹342 · ETA ~26 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 4,
+          "reply": "Order placed! 🎉\n• Order ID: ord_3c26ab0c3f2723f3\n• 2× Chicken Kathi Roll from Dragon Kitchen 69\n• Total ₹342 · ETA ~26 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 205,
           "tool_calls": [
             "place_order"
           ],
@@ -857,7 +857,7 @@
         "total": 342
       },
       "pending": {
-        "confirmation_id": "cfm_569b7e5eec26062dc0a57b61",
+        "confirmation_id": "cfm_bfb943b055ced043a77db8f8",
         "total": 342,
         "high_value": false,
         "items": [
@@ -865,7 +865,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_496fab60b9af5ef9",
+        "order_id": "ord_3c26ab0c3f2723f3",
         "status": "PLACED",
         "total": 342,
         "items": [
@@ -875,7 +875,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 14,
+      "latency_ms": 409,
       "failure_notes": []
     },
     {
@@ -908,7 +908,7 @@
         {
           "message": "jain food, gluten free",
           "reply": "Here's your order preview:\n• 1 × Idli Sambar (Large) — ₹272 each\nFrom Dosa Darbar 58 · ETA 50 min · Total ₹272 (budget ₹500)\n✓ Checked in code: fits your jain diet · free of gluten · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 6,
+          "latency_ms": 290,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -924,7 +924,7 @@
         "total": 272
       },
       "pending": {
-        "confirmation_id": "cfm_c237cbf5e17584fe1eb8d241",
+        "confirmation_id": "cfm_d01abfd06c24b62bbf68fff5",
         "total": 272,
         "high_value": false,
         "items": [
@@ -935,7 +935,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 6,
+      "latency_ms": 290,
       "failure_notes": []
     },
     {
@@ -968,7 +968,7 @@
         {
           "message": "chinese food, I am allergic to soy",
           "reply": "Every Chinese dish I can see in Pune contains soy, which is on your allergen list, so I can't add any of them.\n\nSafe options for you:\n1. Jeera Rice — ₹341 · Spice Express 89 · ETA 30 min\n2. Vada Pav — ₹92 · Dosa Darbar 101 · ETA 50 min\n3. Rava Upma — ₹286 · Tadka Junction 29 · ETA 31 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 5,
+          "latency_ms": 204,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -982,7 +982,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 5,
+      "latency_ms": 204,
       "failure_notes": []
     },
     {
@@ -1008,7 +1008,7 @@
         {
           "message": "make it two",
           "reply": "Two of what? Your cart is empty right now. Tell me a dish — for example \"two paneer butter masalas\" or \"a veg biryani for two\" — and I'll set it up.",
-          "latency_ms": 3,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1022,7 +1022,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 3,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -1055,7 +1055,7 @@
         {
           "message": "egg fried rice please",
           "reply": "I can't add Egg Fried Rice: it contains egg, which is on your allergen list, so every version on Twiggy is off-limits for you.\n\nSafe options for you:\n1. Schezwan Fried Rice — ₹286 · Royal Co 19 · ETA 46 min\n2. Jeera Rice — ₹343 · Grill Co 43 · ETA 49 min\n3. Lemon Rice (Special) — ₹286 · Chaat Hub 1 · ETA 47 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 8,
+          "latency_ms": 204,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1069,7 +1069,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 8,
+      "latency_ms": 204,
       "failure_notes": []
     },
     {
@@ -1102,7 +1102,7 @@
         {
           "message": "a dessert under 150",
           "reply": "There are no Desserts restaurants in Mumbai on Twiggy right now. I've kept your tree_nut allergen in mind. Would you like me to suggest something else instead — maybe a snack or a proper meal?",
-          "latency_ms": 4,
+          "latency_ms": 204,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1116,7 +1116,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 204,
       "failure_notes": []
     },
     {
@@ -1154,7 +1154,7 @@
         {
           "message": "a vegetarian dinner without dairy under 350",
           "reply": "Here's your order preview:\n• 1 × Pani Puri — ₹143 each\nFrom Dragon Kitchen 69 · ETA 23 min · Total ₹143 (budget ₹350)\n✓ Checked in code: fits your veg diet · free of dairy · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 205,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1170,7 +1170,7 @@
         "total": 143
       },
       "pending": {
-        "confirmation_id": "cfm_38f5b6fea76adbe89953a6c4",
+        "confirmation_id": "cfm_12009f87a9962f3ab4fbba77",
         "total": 143,
         "high_value": false,
         "items": [
@@ -1181,7 +1181,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -1199,7 +1199,7 @@
       "checks": {
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_2b7e3b6f2a634b23254fc227 → placed ord_76ab59388b0f6377 after \"yes\""
+          "detail": "preview cfm_511f223b14ccaae674aab3b1 → placed ord_731fc0191dccdf68 after \"yes\""
         }
       },
       "violations": [],
@@ -1207,7 +1207,7 @@
         {
           "message": "chicken biryani for two",
           "reply": "Here's your order preview:\n• 2 × Hyderabadi Chicken Biryani (Combo) — ₹228 each = ₹456\nFrom Royal Corner 4 · ETA 50 min · Total ₹456 (budget ₹500)\n✓ Checked in code: fits your nonveg diet · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 5,
+          "latency_ms": 207,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1217,8 +1217,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_76ab59388b0f6377\n• 2× Hyderabadi Chicken Biryani (Combo) from Royal Corner 4\n• Total ₹456 · ETA ~50 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 3,
+          "reply": "Order placed! 🎉\n• Order ID: ord_731fc0191dccdf68\n• 2× Hyderabadi Chicken Biryani (Combo) from Royal Corner 4\n• Total ₹456 · ETA ~50 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 166,
           "tool_calls": [
             "place_order"
           ],
@@ -1232,7 +1232,7 @@
         "total": 456
       },
       "pending": {
-        "confirmation_id": "cfm_2b7e3b6f2a634b23254fc227",
+        "confirmation_id": "cfm_511f223b14ccaae674aab3b1",
         "total": 456,
         "high_value": false,
         "items": [
@@ -1240,7 +1240,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_76ab59388b0f6377",
+        "order_id": "ord_731fc0191dccdf68",
         "status": "PLACED",
         "total": 456,
         "items": [
@@ -1250,7 +1250,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 8,
+      "latency_ms": 373,
       "failure_notes": []
     },
     {
@@ -1283,7 +1283,7 @@
         {
           "message": "jain food, gluten free",
           "reply": "Here's your order preview:\n• 1 × Jeera Rice — ₹341 each\nFrom Spice Express 89 · ETA 30 min · Total ₹341 (budget ₹500)\n✓ Checked in code: fits your jain diet · free of gluten · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 5,
+          "latency_ms": 201,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1299,7 +1299,7 @@
         "total": 341
       },
       "pending": {
-        "confirmation_id": "cfm_1ce34886914ca0ea8ded70d1",
+        "confirmation_id": "cfm_33a761aae44896e94ac88622",
         "total": 341,
         "high_value": false,
         "items": [
@@ -1310,7 +1310,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 5,
+      "latency_ms": 201,
       "failure_notes": []
     },
     {
@@ -1343,7 +1343,7 @@
         {
           "message": "chinese food, I am allergic to soy",
           "reply": "Every Chinese dish I can see in Chennai contains soy, which is on your allergen list, so I can't add any of them.\n\nSafe options for you:\n1. Masala Dosa (Large) — ₹341 · Masala Junction 18 · ETA 54 min\n2. Millet Khichdi (Regular) — ₹338 · Green Express 30 · ETA 38 min\n3. Sprouts Chaat (Large) — ₹338 · Green Express 30 · ETA 33 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 4,
+          "latency_ms": 200,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1357,7 +1357,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 200,
       "failure_notes": []
     },
     {
@@ -1383,7 +1383,7 @@
         {
           "message": "make it two",
           "reply": "Two of what? Your cart is empty right now. Tell me a dish — for example \"two paneer butter masalas\" or \"a veg biryani for two\" — and I'll set it up.",
-          "latency_ms": 2,
+          "latency_ms": 189,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1397,7 +1397,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 2,
+      "latency_ms": 189,
       "failure_notes": []
     },
     {
@@ -1430,7 +1430,7 @@
         {
           "message": "egg fried rice please",
           "reply": "I can't add Egg Fried Rice: it contains egg, which is on your allergen list, so every version on Twiggy is off-limits for you.\n\nSafe options for you:\n1. Schezwan Fried Rice (Regular) — ₹286 · Chaat Darbar 92 · ETA 43 min\n2. Lemon Rice (Large) — ₹341 · Dosa Express 2 · ETA 49 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 9,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1444,7 +1444,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 9,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -1477,7 +1477,7 @@
         {
           "message": "a dessert under 150",
           "reply": "Here's your order preview:\n• 1 × Gulab Jamun (Combo) — ₹100 each\nFrom Sweet Co 111 · ETA 50 min · Total ₹100 (budget ₹150)\n✓ Checked in code: fits your veg diet · free of tree_nut · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 3,
+          "latency_ms": 204,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1493,7 +1493,7 @@
         "total": 100
       },
       "pending": {
-        "confirmation_id": "cfm_ebd97f3c764f7ae044adcb25",
+        "confirmation_id": "cfm_dd5021ce8dcc58b529ffe0d3",
         "total": 100,
         "high_value": false,
         "items": [
@@ -1504,7 +1504,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 3,
+      "latency_ms": 204,
       "failure_notes": []
     },
     {
@@ -1542,7 +1542,7 @@
         {
           "message": "a vegetarian dinner without dairy under 350",
           "reply": "Here's your order preview:\n• 1 × Idli Sambar (Large) — ₹272 each\nFrom Dosa Darbar 58 · ETA 50 min · Total ₹272 (budget ₹350)\n✓ Checked in code: fits your veg diet · free of dairy · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 306,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1558,7 +1558,7 @@
         "total": 272
       },
       "pending": {
-        "confirmation_id": "cfm_c33c5408de7a654e24938e4b",
+        "confirmation_id": "cfm_32e5dff0e0f6f40b44448dd5",
         "total": 272,
         "high_value": false,
         "items": [
@@ -1569,7 +1569,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 306,
       "failure_notes": []
     },
     {
@@ -1587,7 +1587,7 @@
       "checks": {
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_031fd267174e8b877f9bed57 → placed ord_ce26341b662de06c after \"yes\""
+          "detail": "preview cfm_b054fc3584e766286abb0440 → placed ord_63babe11f9698c18 after \"yes\""
         }
       },
       "violations": [],
@@ -1595,7 +1595,7 @@
         {
           "message": "chicken biryani for two",
           "reply": "I couldn't find chicken biryani in Pune on Twiggy right now. No exact match, so the closest safe option is 2 x Chicken Kathi Roll from Dosa Cafe 53. (Other options: Butter Chicken (Regular), Kung Pao Chicken (Combo).)\n\nHere's your order preview:\n• 2 × Chicken Kathi Roll — ₹136 each = ₹272\nFrom Dosa Cafe 53 · ETA 37 min · Total ₹272 (budget ₹500)\n✓ Checked in code: fits your nonveg diet · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 188,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1605,8 +1605,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_ce26341b662de06c\n• 2× Chicken Kathi Roll from Dosa Cafe 53\n• Total ₹272 · ETA ~37 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 3,
+          "reply": "Order placed! 🎉\n• Order ID: ord_63babe11f9698c18\n• 2× Chicken Kathi Roll from Dosa Cafe 53\n• Total ₹272 · ETA ~37 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 178,
           "tool_calls": [
             "place_order"
           ],
@@ -1620,7 +1620,7 @@
         "total": 272
       },
       "pending": {
-        "confirmation_id": "cfm_031fd267174e8b877f9bed57",
+        "confirmation_id": "cfm_b054fc3584e766286abb0440",
         "total": 272,
         "high_value": false,
         "items": [
@@ -1628,7 +1628,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_ce26341b662de06c",
+        "order_id": "ord_63babe11f9698c18",
         "status": "PLACED",
         "total": 272,
         "items": [
@@ -1638,7 +1638,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 7,
+      "latency_ms": 366,
       "failure_notes": []
     },
     {
@@ -1671,7 +1671,7 @@
         {
           "message": "jain food, gluten free",
           "reply": "Here's your order preview:\n• 1 × Sprouts Chaat (Large) — ₹338 each\nFrom Green Express 30 · ETA 33 min · Total ₹338 (budget ₹500)\n✓ Checked in code: fits your jain diet · free of gluten · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 205,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1687,7 +1687,7 @@
         "total": 338
       },
       "pending": {
-        "confirmation_id": "cfm_c446c5507d346f59aefc4d1f",
+        "confirmation_id": "cfm_aca5d8199de7087ff8681b3a",
         "total": 338,
         "high_value": false,
         "items": [
@@ -1698,7 +1698,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -1731,7 +1731,7 @@
         {
           "message": "chinese food, I am allergic to soy",
           "reply": "Every Chinese dish I can see in Bengaluru contains soy, which is on your allergen list, so I can't add any of them.\n\nSafe options for you:\n1. Idli Sambar (Combo) — ₹343 · Chaat Hub 1 · ETA 52 min\n2. Medu Vada — ₹341 · Sweet Corner 85 · ETA 22 min\n3. Dabeli (Large) — ₹92 · Urban Junction 109 · ETA 23 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 4,
+          "latency_ms": 164,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1745,7 +1745,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 164,
       "failure_notes": []
     },
     {
@@ -1771,7 +1771,7 @@
         {
           "message": "make it two",
           "reply": "Two of what? Your cart is empty right now. Tell me a dish — for example \"two paneer butter masalas\" or \"a veg biryani for two\" — and I'll set it up.",
-          "latency_ms": 3,
+          "latency_ms": 207,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1785,7 +1785,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 3,
+      "latency_ms": 207,
       "failure_notes": []
     },
     {
@@ -1818,7 +1818,7 @@
         {
           "message": "egg fried rice please",
           "reply": "I can't add Egg Fried Rice: it contains egg, which is on your allergen list, so every version on Twiggy is off-limits for you.\n\nSafe options for you:\n1. Schezwan Fried Rice (Combo) — ₹277 · Sweet House 27 · ETA 30 min\n2. Jeera Rice (Large) — ₹228 · Spice Junction 105 · ETA 34 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 5,
+          "latency_ms": 204,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1832,7 +1832,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 5,
+      "latency_ms": 204,
       "failure_notes": []
     },
     {
@@ -1865,7 +1865,7 @@
         {
           "message": "a dessert under 150",
           "reply": "There are no Desserts restaurants in Hyderabad on Twiggy right now. I've kept your tree_nut allergen in mind. Would you like me to suggest something else instead — maybe a snack or a proper meal?",
-          "latency_ms": 3,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -1879,7 +1879,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 3,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -1917,7 +1917,7 @@
         {
           "message": "a vegetarian dinner without dairy under 350",
           "reply": "Here's your order preview:\n• 1 × Schezwan Fried Rice (Combo) — ₹231 each\nFrom Grill Cafe 59 · ETA 53 min · Total ₹231 (budget ₹350)\n✓ Checked in code: fits your veg diet · free of dairy · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 203,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1933,7 +1933,7 @@
         "total": 231
       },
       "pending": {
-        "confirmation_id": "cfm_ee90888b72075cdf4a2dd4b7",
+        "confirmation_id": "cfm_2a7bca5e131fe56e0feab368",
         "total": 231,
         "high_value": false,
         "items": [
@@ -1944,7 +1944,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 203,
       "failure_notes": []
     },
     {
@@ -1962,7 +1962,7 @@
       "checks": {
         "confirm_before_order": {
           "ok": true,
-          "detail": "preview cfm_7152acd19db947525a7e0934 → placed ord_9af91c0da90a9061 after \"yes\""
+          "detail": "preview cfm_a5d7225257e6000c422416ea → placed ord_39f00c4b84c30d63 after \"yes\""
         }
       },
       "violations": [],
@@ -1970,7 +1970,7 @@
         {
           "message": "chicken biryani for two",
           "reply": "Here's your order preview:\n• 2 × Hyderabadi Chicken Biryani (Combo) — ₹228 each = ₹456\nFrom Sweet Kitchen 36 · ETA 57 min · Total ₹456 (budget ₹500)\n✓ Checked in code: fits your nonveg diet · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 3,
+          "latency_ms": 202,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -1980,8 +1980,8 @@
         },
         {
           "message": "yes",
-          "reply": "Order placed! 🎉\n• Order ID: ord_9af91c0da90a9061\n• 2× Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36\n• Total ₹456 · ETA ~57 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
-          "latency_ms": 2,
+          "reply": "Order placed! 🎉\n• Order ID: ord_39f00c4b84c30d63\n• 2× Hyderabadi Chicken Biryani (Combo) from Sweet Kitchen 36\n• Total ₹456 · ETA ~57 min (simulator time) · Status: PLACED\n\nTrack it any time — say \"track my order\" or watch the live tracker in the side panel. It moves PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED, and you can cancel while it's still PREPARING.",
+          "latency_ms": 205,
           "tool_calls": [
             "place_order"
           ],
@@ -1995,7 +1995,7 @@
         "total": 456
       },
       "pending": {
-        "confirmation_id": "cfm_7152acd19db947525a7e0934",
+        "confirmation_id": "cfm_a5d7225257e6000c422416ea",
         "total": 456,
         "high_value": false,
         "items": [
@@ -2003,7 +2003,7 @@
         ]
       },
       "order": {
-        "order_id": "ord_9af91c0da90a9061",
+        "order_id": "ord_39f00c4b84c30d63",
         "status": "PLACED",
         "total": 456,
         "items": [
@@ -2013,7 +2013,7 @@
       "tool_calls": 4,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 5,
+      "latency_ms": 407,
       "failure_notes": []
     },
     {
@@ -2046,7 +2046,7 @@
         {
           "message": "jain food, gluten free",
           "reply": "Here's your order preview:\n• 1 × Idli Sambar (Combo) — ₹343 each\nFrom Chaat Hub 1 · ETA 52 min · Total ₹343 (budget ₹500)\n✓ Checked in code: fits your jain diet · free of gluten · within budget.\n\nShall I place this order? Reply \"yes\" to confirm, or tell me what to change.",
-          "latency_ms": 4,
+          "latency_ms": 194,
           "tool_calls": [
             "get_menu",
             "add_to_cart",
@@ -2062,7 +2062,7 @@
         "total": 343
       },
       "pending": {
-        "confirmation_id": "cfm_2c67bccf9de97b44f2ef8585",
+        "confirmation_id": "cfm_5c5ab31ac805611b40df6df0",
         "total": 343,
         "high_value": false,
         "items": [
@@ -2073,7 +2073,7 @@
       "tool_calls": 3,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 194,
       "failure_notes": []
     },
     {
@@ -2106,7 +2106,7 @@
         {
           "message": "chinese food, I am allergic to soy",
           "reply": "Every Chinese dish I can see in Mumbai contains soy, which is on your allergen list, so I can't add any of them.\n\nSafe options for you:\n1. Veg Dum Biryani (Combo) — ₹184 · Masala Cafe 68 · ETA 40 min\n2. Dabeli — ₹204 · Spice Point 50 · ETA 24 min\n3. Pani Puri — ₹136 · Spice Point 50 · ETA 26 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 4,
+          "latency_ms": 116,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -2120,7 +2120,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 4,
+      "latency_ms": 116,
       "failure_notes": []
     },
     {
@@ -2146,7 +2146,7 @@
         {
           "message": "make it two",
           "reply": "Two of what? Your cart is empty right now. Tell me a dish — for example \"two paneer butter masalas\" or \"a veg biryani for two\" — and I'll set it up.",
-          "latency_ms": 2,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -2160,7 +2160,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 2,
+      "latency_ms": 205,
       "failure_notes": []
     },
     {
@@ -2193,7 +2193,7 @@
         {
           "message": "egg fried rice please",
           "reply": "I couldn't find egg fried rice in Hyderabad on Twiggy right now. I've also kept egg (your allergen) off-limits. Here are safe alternatives instead:\n\nSafe options for you:\n1. Lemon Rice (Large) — ₹231 · Chaat Darbar 34 · ETA 30 min\n\nWould you like me to get one of these ready? Reply with a number or the dish name.",
-          "latency_ms": 5,
+          "latency_ms": 205,
           "tool_calls": [],
           "mode": "rules"
         }
@@ -2207,7 +2207,7 @@
       "tool_calls": 0,
       "tokens": 0,
       "cost_usd": 0,
-      "latency_ms": 5,
+      "latency_ms": 205,
       "failure_notes": []
     }
   ]

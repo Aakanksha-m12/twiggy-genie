@@ -163,12 +163,12 @@
           <button class="btn btn-ghost-light btn-small devs-copy" id="btnCopyEvalCurl" type="button">Copy</button>
         </div>
         <pre id="evalCurl" tabindex="0"><span class="c-dim"># 1) Fresh user + bearer token (works for the web app and /mcp)</span>
-<span class="c-key">curl</span> -s -X POST <span class="c-str">https://YOUR-APP.onrender.com/api/eval/token</span> \
+<span class="c-key">curl</span> -s -X POST <span class="c-str">https://twiggy-genie-vmls.onrender.com/api/eval/token</span> \
   -H <span class="c-str">"Content-Type: application/json"</span> \
   -d <span class="c-str">'{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'</span>
 
 <span class="c-dim"># 2) List the eight MCP tools over Streamable HTTP</span>
-<span class="c-key">curl</span> -s <span class="c-str">https://YOUR-APP.onrender.com/mcp</span> \
+<span class="c-key">curl</span> -s <span class="c-str">https://twiggy-genie-vmls.onrender.com/mcp</span> \
   -H <span class="c-str">"Authorization: Bearer &lt;token&gt;"</span> \
   -H <span class="c-str">"Content-Type: application/json"</span> \
   -H <span class="c-str">"Accept: application/json, text/event-stream"</span> \
