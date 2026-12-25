@@ -9,7 +9,7 @@
  * planning requests, never for guardrail decisions.
  */
 import type { Dish, Restaurant, User } from "./core.ts";
-import { dishes, getRestaurantDishes, normAllergen, restaurants, violation, etaMinutes } from "./core.ts";
+import { declaredAllergenList, dishAllergenMetadataIssue, dishes, getRestaurantDishes, normAllergen, restaurants, violation, etaMinutes } from "./core.ts";
 
 export interface ParsedRequest {
   raw: string;
@@ -675,7 +675,11 @@ export function diagnoseNoMatch(user: User, parsed: ParsedRequest): {
       tokenMatches++;
       if (minTokenPrice === null || d.price < minTokenPrice) minTokenPrice = d.price;
 
-      const allergenHit = d.allergens.some((a) => {
+      if (dishAllergenMetadataIssue(d)) {
+        unsafeByAllergen++;
+        continue;
+      }
+      const allergenHit = declaredAllergenList(d).some((a) => {
         const key = normAllergen(a);
         return userAllergens.includes(key) || exclude.includes(key);
       });

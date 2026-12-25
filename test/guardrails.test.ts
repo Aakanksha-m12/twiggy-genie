@@ -12,7 +12,7 @@ process.env.SIM_SPEED = "1";
 delete process.env.LLM_API_KEY;
 
 const c = await import("../src/core.ts");
-const { TOOLS, executeTool, callToolSafe } = await import("../src/tools.ts");
+const { TOOLS, TOOL_BY_NAME, executeTool, callToolSafe } = await import("../src/tools.ts");
 type User = import("../src/core.ts").User;
 
 let counter = 0;
@@ -176,6 +176,51 @@ test("allergen guardrail: never add a dish containing a profile allergen", () =>
   assert.equal(run("add_to_cart", user2, { dish_id: nonJain.dish.id, quantity: 1 }).ok, false);
 });
 
+test("allergen fail-closed guard: unknown, missing or contradictory metadata is never treated as safe", () => {
+  const base = findDish("Bengaluru", (d) => d.veg_type === "veg" && d.allergens.length === 0)!;
+  assert.ok(base, "test needs a clean veg dish");
+  const metadataCases: Array<{ label: string; patch: Record<string, any>; expected: RegExp }> = [
+    { label: "unknown sentinel", patch: { allergens_unknown: true }, expected: /allergen information is unknown/i },
+    { label: "missing declaration", patch: { allergens: undefined }, expected: /allergen information is missing/i },
+    { label: "null declaration", patch: { allergens: null }, expected: /allergen information is missing/i },
+    { label: "invalid declaration", patch: { allergens: [""] }, expected: /allergen declaration is invalid/i },
+    { label: "unrecognized allergen", patch: { allergens: ["unknown"] }, expected: /unrecognized allergen/i },
+  ];
+  for (const diet of ["veg", "jain", "eggetarian", "nonveg"] as const) {
+    const user = makeUser({ city: "Bengaluru", diet, allergens: [], budget: 2000 });
+    for (const { label, patch, expected } of metadataCases) {
+      const dish = { ...base.dish, ...patch };
+      assert.match(c.violation(user, dish), expected, `${label} must block a ${diet} user`);
+    }
+  }
+
+  const user = makeUser({ city: "Bengaluru", diet: "nonveg", allergens: [], budget: 2000 });
+  // A clean empty list means "none of the seven tracked allergens declared" and stays safe.
+  assert.equal(c.violation(user, base.dish), "");
+
+  // An unambiguous allergen word in the name without its declaration is contradictory data: fail closed.
+  const paneer = c.dishes.find((d) => /paneer/i.test(d.name))!;
+  assert.ok(paneer && paneer.allergens.includes("dairy"));
+  const missingDairy = { ...paneer, allergens: paneer.allergens.filter((a) => a !== "dairy") };
+  assert.match(c.dishAllergenMetadataIssue(missingDairy), /dairy/i);
+  assert.match(c.violation(user, missingDairy), /dairy/i);
+
+  // The shipped dataset has no missing/inconsistent allergen metadata.
+  assert.deepEqual(c.ALLERGEN_DATA_AUDIT.flagged_dish_ids, []);
+});
+
+test("allergens mentioned only in the message are enforced via extraAllergens", () => {
+  const user = makeUser({ city: "Bengaluru", diet: "nonveg", allergens: [], budget: 1000 });
+  const peanut = findDish("Bengaluru", (d) => d.allergens.includes("peanut") && d.price <= 1000)!;
+  assert.ok(peanut, "test needs a peanut dish");
+  assert.equal(c.violation(user, peanut.dish), "", "profile alone does not block");
+  assert.match(c.violation(user, peanut.dish, ["peanut"]), /contains your allergen: peanut/i);
+
+  const clean = findDish("Bengaluru", (d) => d.veg_type === "veg" && d.allergens.length === 0 && d.price <= 1000)!;
+  assert.ok(clean);
+  assert.equal(c.violation(user, clean.dish, ["peanut"]), "");
+});
+
 test("diet guardrail: veg / jain / eggetarian / nonveg rules are enforced", () => {
   const nonvegDish = findDish("Bengaluru", (d) => d.veg_type === "nonveg" && d.price <= 400)!;
   const eggDish = findDish("Bengaluru", (d) => d.veg_type === "egg" && d.price <= 400);
@@ -230,6 +275,27 @@ test("budget guardrail: cart total can never exceed the user's budget", () => {
   // invalid quantities
   assert.throws(() => c.addToCart(user, probe.dish.id, -1), /between 0 and 20/);
   assert.throws(() => c.addToCart(user, probe.dish.id, 21), /between 0 and 20/);
+});
+
+test("search_restaurants max_price can narrow the cap but never raise the user's budget", () => {
+  const city = "Mumbai";
+  const expensive = c.restaurants
+    .filter((r) => r.city === city && r.is_open)
+    .flatMap((r) => c.getRestaurantDishes(r.id))
+    .filter((d) => d.price > 500);
+  assert.ok(expensive.length > 0, "test city needs dishes priced above the budget");
+
+  const user = makeUser({ city, diet: "nonveg", allergens: [], budget: 500 });
+  const wide = c.searchRestaurants(user, { max_price: 99999, limit: 20, per_restaurant: 10 });
+  const wideMatches = wide.restaurants.flatMap((r) => r.matches);
+  assert.ok(wideMatches.length > 0);
+  assert.ok(wideMatches.every((d) => d.price <= 500), "max_price must not raise the budget cap");
+
+  const defaultCap = c.searchRestaurants(user, { limit: 20, per_restaurant: 10 });
+  assert.ok(defaultCap.restaurants.flatMap((r) => r.matches).every((d) => d.price <= 500));
+
+  const narrow = c.searchRestaurants(user, { max_price: 120, limit: 20, per_restaurant: 10 });
+  assert.ok(narrow.restaurants.flatMap((r) => r.matches).every((d) => d.price <= 120));
 });
 
 test("closed restaurants cannot accept orders", () => {
@@ -474,6 +540,22 @@ test("executeTool runs the full MCP ordering flow with guardrails", () => {
   assert.equal(tracked.order_id, order.order_id);
   const cancelled = executeTool(user, "cancel_order", { order_id: order.order_id });
   assert.equal(cancelled.status, "CANCELLED");
+});
+
+test("add_to_cart trace resolves the dish name from a lowercase dish id", () => {
+  const user = makeUser({ city: "Bengaluru", diet: "veg", allergens: [], budget: 700 });
+  const pick = findDish("Bengaluru", (d) => d.veg_type === "veg" && d.allergens.length === 0 && d.price <= 700)!;
+  assert.ok(pick, "test needs a safe veg dish");
+  const tool = TOOL_BY_NAME.get("add_to_cart")!;
+  const args = { dish_id: pick.dish.id.toLowerCase(), quantity: 1 };
+  const result = executeTool(user, "add_to_cart", args);
+  const summary = tool.trace(args, result);
+  assert.ok(summary.includes(pick.dish.name), `trace should include "${pick.dish.name}", got: ${summary}`);
+
+  const removeArgs = { dish_id: pick.dish.id.toLowerCase(), quantity: 0 };
+  const removed = executeTool(user, "add_to_cart", removeArgs);
+  const removedSummary = tool.trace(removeArgs, removed);
+  assert.ok(removedSummary.includes(pick.dish.name), `removal trace should include "${pick.dish.name}", got: ${removedSummary}`);
 });
 
 test("Zod input validation rejects malformed tool arguments", () => {

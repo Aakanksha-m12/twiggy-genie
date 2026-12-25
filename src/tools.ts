@@ -219,9 +219,12 @@ export const TOOLS: ToolDef[] = [
     handler: (u, a) => c.addToCart(u, a.dish_id, a.quantity ?? a.qty ?? 1),
     trace: (a, r) => {
       const qty = a.quantity ?? a.qty ?? 1;
-      const item = r.items.find((i: any) => i.dish_id === String(a.dish_id).toUpperCase());
-      if (qty === 0) return `Removed ${a.dish_id} from cart`;
-      return `Cart updated · ${item?.name ?? a.dish_id} × ${qty} · total ${inr(r.total)}`;
+      const rawId = String(a.dish_id ?? "").trim();
+      const wantedId = rawId.toUpperCase();
+      const item = r.items.find((i: any) => String(i.dish_id ?? "").trim().toUpperCase() === wantedId);
+      const name = item?.name ?? (rawId ? c.getDish(rawId)?.name : undefined) ?? a.dish_id;
+      if (qty === 0) return `Removed ${name} from cart`;
+      return `Cart updated · ${name} × ${qty} · total ${inr(r.total)}`;
     },
     mutating: "cart",
   },

@@ -239,6 +239,20 @@ test("restaurants search filters: cuisine, price, rating, ETA and city scoping",
   assert.equal(sameCity.status, 200);
 });
 
+test("GET /api/restaurants never returns dishes above the user's budget even when max_price is higher", async () => {
+  const token = await evalToken({ diet: "nonveg", allergens: [], city: "Mumbai", budget: 500 });
+  const wide = await api("/api/restaurants?max_price=99999&limit=20&per_restaurant=10", { token });
+  assert.equal(wide.status, 200);
+  const matches = wide.json.restaurants.flatMap((r: any) => r.matches);
+  assert.ok(matches.length > 0);
+  assert.ok(matches.every((d: any) => d.price <= 500), "max_price must be capped by the budget");
+  assert.equal(wide.json.budget, 500);
+
+  const narrow = await api("/api/restaurants?max_price=120&limit=20&per_restaurant=10", { token });
+  assert.equal(narrow.status, 200);
+  for (const r of narrow.json.restaurants) for (const d of r.matches) assert.ok(d.price <= 120);
+});
+
 test("menu marks every dish allowed/disallowed with a reason and never leaks descriptions", async () => {
   const token = await evalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
   const menu = await api("/api/restaurants/R001/menu", { token });
@@ -346,6 +360,45 @@ test("REST cart → preview → order → track → cancel, with isolated carts 
   // usual order ignores cancelled orders → still none
   const usual = await api("/api/usual", { token });
   assert.equal(usual.json.usual, null);
+});
+
+test("REST cart quantity is strict and deleting an unknown dish is idempotent", async () => {
+  const token = await evalToken({ diet: "nonveg", allergens: [], city: "Mumbai", budget: 700 });
+  const search = await api("/api/restaurants?limit=1&per_restaurant=3&max_price=300", { token });
+  const dish = search.json.restaurants[0].matches[0];
+  assert.ok(dish, "test needs a dish");
+
+  for (const quantity of ["2", "abc", 2.5, -1, 21, null, true, {}, []]) {
+    const res = await api("/api/cart/items", { token, body: { dish_id: dish.id, quantity } });
+    assert.equal(res.status, 400, `quantity ${JSON.stringify(quantity)} must be rejected`);
+    assert.match(String(res.json.error), /quantity|whole number/i);
+  }
+  const stringAlias = await api("/api/cart/items", { token, body: { dish_id: dish.id, qty: "2" } });
+  assert.equal(stringAlias.status, 400);
+  assert.match(String(stringAlias.json.error), /quantity|whole number/i);
+  assert.equal((await api("/api/cart", { token })).json.items.length, 0, "rejected calls must not change the cart");
+
+  const added = await api("/api/cart/items", { token, body: { dish_id: dish.id, quantity: 2 } });
+  assert.equal(added.status, 200);
+  assert.equal(added.json.items[0].qty, 2);
+  assert.equal((await api("/api/cart/items", { token, body: { dish_id: dish.id, quantity: "2" } })).status, 400);
+  assert.equal((await api("/api/cart", { token })).json.items[0].qty, 2, "a string quantity must not update the cart");
+
+  const beforeDelete = (await api("/api/cart", { token })).json;
+  const unknown = await api("/api/cart/items/D999999", { token, method: "DELETE" });
+  assert.equal(unknown.status, 200);
+  assert.deepEqual(unknown.json, beforeDelete, "deleting an unknown dish leaves the cart unchanged");
+
+  const removed = await api(`/api/cart/items/${dish.id.toLowerCase()}`, { token, method: "DELETE" });
+  assert.equal(removed.status, 200);
+  assert.equal(removed.json.items.length, 0);
+  const again = await api(`/api/cart/items/${dish.id.toLowerCase()}`, { token, method: "DELETE" });
+  assert.equal(again.status, 200);
+  assert.equal(again.json.items.length, 0, "deleting the same dish again is idempotent");
+
+  const defaultQty = await api("/api/cart/items", { token, body: { dish_id: dish.id } });
+  assert.equal(defaultQty.status, 200);
+  assert.equal(defaultQty.json.items[0].qty, 1);
 });
 
 test("REST guardrails: allergen, diet, closed restaurant and high-value checks", async () => {

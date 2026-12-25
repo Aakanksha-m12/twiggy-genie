@@ -48,7 +48,7 @@ npm start                    # → http://localhost:3000
 |---|---|
 | `npm start` | Starts the server on `PORT` (default 3000). `prestart` checks the Node version. |
 | `npm run dev` | Same, with `node --watch`. |
-| `npm test` | 46 tests: guardrail unit tests, REST API + SSE tests, MCP tests over the real SDK client. |
+| `npm test` | 53 tests: guardrail unit tests, REST API + SSE tests, MCP tests over the real SDK client. |
 | `npm run typecheck` | `tsc --noEmit` (no output = clean). |
 | `npm run eval` | Runs all 40 intents in `data/intents.json` end-to-end against a running server (`BASE_URL`, default `http://localhost:3000`) and writes `eval-results.md` + `eval-results.json`. |
 | `npm run eval:local` | Alias of `npm run eval`. |
@@ -183,8 +183,8 @@ curl -s -X POST "$MCP" \
 
 - Each tool declares `inputSchema`, `outputSchema`, `title`, `description` and annotations (`readOnlyHint`, `destructiveHint: false`, `idempotentHint`, `openWorldHint: false`).
 - Success: `result.content[0].text` is the JSON string of the result **and** `result.structuredContent` is the same object as structured data.
-- Business/validation refusals (allergen, diet, budget, closed restaurant, expired confirmation id, high-value flag missing, …) come back as a normal tool result with **`isError: true`** and a human-readable explanation in `content[0].text`.
-- Malformed arguments (wrong types, out-of-range numbers) are rejected by the MCP SDK with JSON-RPC error `-32602: Input validation error: …`.
+- Business refusals (allergen, diet, budget, closed restaurant, expired confirmation id, high-value flag missing, …) come back as a normal tool result with **`isError: true`** and a human-readable explanation in `content[0].text`.
+- Malformed arguments (unknown tool, wrong types, out-of-range numbers, non-object arguments) are rejected before the tool handler runs and return a JSON-RPC protocol error with code **`-32602`** (`Input validation error: Invalid arguments for tool …`), never a tool result with `isError: true`.
 - `GET`/`DELETE /mcp` return `405 Method not allowed` (no standalone SSE stream in stateless mode). Missing/invalid bearer returns `401` with `WWW-Authenticate: Bearer` and JSON-RPC error `-32001`.
 - Typical ordering flow (also in the server’s `instructions`): `search_restaurants` or `get_menu` → `add_to_cart` → `preview_order` → **show total + confirmation id to the human and get an explicit yes** → `place_order`. When an external MCP client calls `place_order` with a fresh `confirmation_id`, the id itself is the proof that a preview was shown; for totals above ₹2,000 the client must also pass `confirm_high_value: true`, which the tool description tells it to do only after asking the user again.
 
@@ -196,7 +196,7 @@ Tool names are exactly as required: `search_restaurants`, `get_menu`, `add_to_ca
 
 | Tool | Input (Zod → JSON Schema) | Returns | Notes |
 |---|---|---|---|
-| `search_restaurants` | All optional: `query` (dish substring), `restaurant` (name substring), `restaurant_id`, `cuisine`, `veg` (bool), `jain` (bool), `max_price`, `min_price`, `min_rating`, `min_dish_rating`, `min_spice`, `max_spice`, `max_eta`, `include_closed`, `limit` (1–20, default 8), `per_restaurant` (1–10, default 5) | `{ restaurants: [{ id, name, city, cuisine, rating, is_open, price_band, open_hours, eta_minutes, match_count, matches: DishView[] }], count }` | Scoped to the token’s city; open restaurants only unless `include_closed`; dishes already filtered for the user’s diet, allergens and budget. ETA = dish **prep time + travel time** (haversine km × 3 min/km at 20 km/h) from the user’s lat/lng. Restaurants are ranked by rating, then best matching dish rating, then fastest ETA; dishes within a restaurant by dish rating, ETA, price. |
+| `search_restaurants` | All optional: `query` (dish substring), `restaurant` (name substring), `restaurant_id`, `cuisine`, `veg` (bool), `jain` (bool), `max_price`, `min_price`, `min_rating`, `min_dish_rating`, `min_spice`, `max_spice`, `max_eta`, `include_closed`, `limit` (1–20, default 8), `per_restaurant` (1–10, default 5) | `{ restaurants: [{ id, name, city, cuisine, rating, is_open, price_band, open_hours, eta_minutes, match_count, matches: DishView[] }], count }` | Scoped to the token’s city; open restaurants only unless `include_closed`; dishes already filtered for the user’s diet, allergens and budget (the effective price cap is `min(max_price, budget)`, so `max_price` can only narrow the cap, never raise it). ETA = dish **prep time + travel time** (haversine km × 3 min/km at 20 km/h) from the user’s lat/lng. Restaurants are ranked by rating, then best matching dish rating, then fastest ETA; dishes within a restaurant by dish rating, ETA, price. |
 | `get_menu` | `{ restaurant_id }` | Restaurant fields + `dishes: [{ id, restaurant_id, restaurant_name, name, price, spice_level, veg_type, jain_friendly, allergens, rating, prep_minutes, eta_minutes, allowed, reason }]` (25 dishes) | Works for closed restaurants too (so the agent can explain closed menus), but closed restaurants can never be added to cart. `allowed`/`reason` show which dishes pass the guardrails. |
 | `add_to_cart` | `{ dish_id, quantity? (0–20, default 1), qty? (alias) }` | `CartView { items: [{ dish_id, name, qty, price, line_total, restaurant_id, restaurant_name }], total, budget, remaining, item_count, restaurant_id, restaurant_name }` | `quantity` sets the **total** quantity for that dish; `0` removes it. Refuses allergens, diet breaks, closed restaurants, items from a second restaurant at once, and totals over budget. |
 | `view_cart` | `{}` | `CartView` | — |
@@ -215,7 +215,7 @@ All of this is enforced inside `src/core.ts` (and surfaced identically by the RE
 
 | Rule | Where it is enforced | What the user/client sees |
 |---|---|---|
-| **Never add an allergen.** Dish `allergens` are checked against the profile list (canonical forms: `peanut`, `tree_nut`, `dairy`, `gluten`, `soy`, `egg`, `shellfish`; plus any “without X” exclusions parsed from the message). | `violation()` called by `add_to_cart`, `preview_order`, `place_order`, `search_restaurants` | Refusal naming the allergen, e.g. *“I can’t add Prawn Curry: it contains shellfish, which is on your allergen list…”* + safe alternatives. |
+| **Never add an allergen, and fail closed on unknown allergen data.** Dish `allergens` are checked against the profile list (canonical forms: `peanut`, `tree_nut`, `dairy`, `gluten`, `soy`, `egg`, `shellfish`; plus any “without X” exclusions parsed from the message). An empty array means “none of the seven tracked allergens declared”; `allergens_unknown: true`, a missing/malformed/unrecognized declaration, or an unambiguous allergen word in the name (e.g. “Paneer”) missing from its declaration blocks the dish for every user. | `violation()` called by `add_to_cart`, `preview_order`, `place_order`, `search_restaurants` | Refusal naming the allergen, e.g. *“I can’t add Prawn Curry: it contains shellfish, which is on your allergen list…”* + safe alternatives. |
 | **Never break the diet.** `veg` → only `veg_type: veg`; `jain` → vegetarian **and** `jain_friendly`; `eggetarian` → `veg` or `egg`; `nonveg` → anything. | same | *“…it would break your veg diet (it isn’t vegetarian).”* |
 | **Budget is a hard cap.** Cart total (and preview/place re-check) may never exceed `user.budget`; a smaller per-request cap (“under ₹300”) is respected by the agent when choosing dishes. | `add_to_cart` / `checkCartForOrder` | Tool error / refusal explaining the cap; cart left unchanged. |
 | **Above ₹2,000 needs a second explicit yes.** `preview_order` flags `high_value: true`; `place_order` refuses without `confirm_high_value: true`. | `place_order` | *“This order total is ₹2,208, above ₹2,000. Ask the user to confirm again, then call place_order with confirm_high_value: true.”* In chat: a plain “yes” re-asks, only a phrase containing “confirm” (e.g. “yes, confirm”) or the warning quick-reply places it. |
@@ -293,8 +293,8 @@ All `/api/*` routes except `/api/config`, `/api/signup`, `/api/login` and `/api/
 | `GET /api/restaurants` | query: `query, restaurant, restaurant_id, cuisine, veg, jain, max_price, min_price, min_rating, min_dish_rating, min_spice, max_spice, max_eta, include_closed, limit, per_restaurant` (same semantics as `search_restaurants`) | `{ restaurants, count, city, budget }` |
 | `GET /api/restaurants/:id` or `/api/restaurants/:id/menu` | — | same as `get_menu` |
 | `GET /api/cart` | — | `CartView` |
-| `POST /api/cart/items` | `{ dish_id, quantity? \| qty? }` | `CartView` |
-| `DELETE /api/cart/items/:dishId` | — | `CartView` (removes the dish) |
+| `POST /api/cart/items` | `{ dish_id, quantity? \| qty? }` — quantity must be a JSON integer number `0–20` (default `1`); strings, decimals, `null` and out-of-range values are rejected with `400` | `CartView` |
+| `DELETE /api/cart/items/:dishId` | — | `CartView` (removes the dish; an unknown or already-absent dish returns `200` with the cart unchanged) |
 | `DELETE /api/cart` | — | empty `CartView` |
 | `POST /api/cart/preview` | — | `PreviewView` |
 | `POST /api/orders` | `{ confirmation_id, confirm_high_value? }` | `201 OrderView` |
@@ -359,7 +359,7 @@ Notes on honesty: latency and cost above are from the live rules-mode run agains
 | M4 NL Genie agent (multi-turn “make it two”, “swap the paneer for something less spicy”, one clarifying question when vague, preview + wait for yes, high-value second yes) | ✅ | `src/planner.ts`, `src/agent.ts`, `src/agent-order.ts`, browser-tested flows |
 | M5 Guardrails in code (allergen, diet, budget, ₹2,000 second confirm, injection isolation) | ✅ | `src/core.ts`, `test/guardrails.test.ts`, `test/mcp.test.ts` |
 | M6 Evals (≥25 intents end-to-end; 40 run; success, violations, tool calls, latency, cost reported) | ✅ | `eval.ts`, `eval-results.md`, table above |
-| Engineering (tests, typecheck, CI, Docker, Render blueprint, security headers/CSP, rate limits, docs) | ✅ | `test/` (46 tests), `.github/workflows/ci.yml`, `Dockerfile`, `render.yaml`, `ARCHITECTURE.md` |
+| Engineering (tests, typecheck, CI, Docker, Render blueprint, security headers/CSP, rate limits, docs) | ✅ | `test/` (53 tests), `.github/workflows/ci.yml`, `Dockerfile`, `render.yaml`, `ARCHITECTURE.md` |
 
 **Good to have**
 
@@ -485,10 +485,10 @@ public/
   fonts/           self-hosted Bricolage Grotesque, Mukta, DM Mono (OFL) — no third-party requests
 data/
   restaurants.json 120 restaurants (6 cities, 6 cuisines; 8 descriptions carry planted injections)
-  dishes.json      3000 dishes with price, spice, diet flags, allergens, prep time, rating
+  dishes.json      3000 dishes with price, spice, diet flags, allergens (empty = none of the 7 tracked declared; inconsistent metadata fails closed), prep time, rating
   intents.json     40 evaluation intents with profiles, expectations
 test/
-  guardrails.test.ts, api.test.ts, mcp.test.ts     (46 tests)
+  guardrails.test.ts, api.test.ts, mcp.test.ts     (53 tests)
 eval.ts / eval-results.md / eval-results.json      end-to-end eval harness and its latest output
 scripts/           check-node.mjs (version guard), smoke.mjs, scenarios.mjs
 Dockerfile · render.yaml · .github/workflows/ci.yml · .env.example · ARCHITECTURE.md

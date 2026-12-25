@@ -46,7 +46,7 @@ export function scanMatches(user: User, parsed: ParsedRequest) {
       if (tokens.length && !tokens.every((tok) => lower.includes(tok))) continue;
       matches++;
       if (!example) example = d.name.replace(/\s*\((?:Special|Combo|Regular|Large)\)$/i, "");
-      for (const a of d.allergens) {
+      for (const a of c.declaredAllergenList(d)) {
         const key = c.normAllergen(a);
         if (blocked.has(key)) blockers.add(key);
       }

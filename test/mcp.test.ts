@@ -242,7 +242,7 @@ test("MCP end-to-end: search → menu → cart → preview → place → track �
 // Guardrails over MCP
 // ---------------------------------------------------------------------------
 
-test("MCP guardrails: allergens, diet, budget, closed restaurants and validation errors are tool errors", async () => {
+test("MCP guardrails: allergens, diet, budget and closed restaurants are tool errors", async () => {
   const token = await evalToken({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 300 });
   const s = await connect(token);
   try {
@@ -395,40 +395,75 @@ async function rawToolCall(
   return { text, isError: result.isError === true, rpcError: payload.error };
 }
 
-test("malformed tool arguments are rejected cleanly by the schema layer and never reach the cart", async () => {
+test("malformed tool arguments return JSON-RPC -32602 and never reach the cart", async () => {
   const token = await evalToken({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+
+  // Raw JSON-RPC: malformed arguments are protocol errors, not isError tool results.
+  const badQty = await rawToolCall(token, "add_to_cart", { dish_id: "D0001", quantity: 99 });
+  assert.equal(badQty.isError, false);
+  assert.equal(badQty.rpcError?.code, -32602);
+  assert.match(badQty.rpcError?.message ?? "", /quantity/i);
+  const missing = await rawToolCall(token, "add_to_cart", {});
+  assert.equal(missing.rpcError?.code, -32602);
+  assert.match(missing.rpcError?.message ?? "", /dish_id/i);
+  const wrongType = await rawToolCall(token, "search_restaurants", { limit: "many" });
+  assert.equal(wrongType.rpcError?.code, -32602);
+  assert.match(wrongType.rpcError?.message ?? "", /limit/i);
+  const unknownTool = await rawToolCall(token, "drop_table", {});
+  assert.equal(unknownTool.rpcError?.code, -32602);
+  assert.match(unknownTool.rpcError?.message ?? "", /drop_table/i);
+
+  // JSON-RPC batches are pre-validated entry by entry too, never wrapped as tool results.
+  const batchRes = await fetch(base + "/mcp", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify([
+      {
+        jsonrpc: "2.0",
+        id: 77,
+        method: "tools/call",
+        params: { name: "add_to_cart", arguments: { dish_id: "D0001", quantity: 99 } },
+      },
+    ]),
+  });
+  assert.equal(batchRes.status, 200);
+  const batchPayload: any = await batchRes.json();
+  assert.ok(Array.isArray(batchPayload), "batch response should be a JSON-RPC batch array");
+  assert.equal(batchPayload[0].id, 77);
+  assert.equal(batchPayload[0].error?.code, -32602);
+  assert.equal(batchPayload[0].result, undefined);
+  assert.match(String(batchPayload[0].error?.message), /quantity/i);
+
+  // The official SDK client surfaces the same validation failure as McpError(-32602).
   const s = await connect(token);
   try {
-    // Schema validation rejects bad arguments before the handler runs and
-    // surfaces them as MCP tool errors (isError: true) via the official SDK.
-    const badQty = await call(s.client, "add_to_cart", { dish_id: "D0001", quantity: 99 });
-    assert.equal(badQty.isError, true);
-    assert.match(textOf(badQty), /validation|Invalid|quantity/i);
-    const missing = await call(s.client, "add_to_cart", {});
-    assert.equal(missing.isError, true);
-    assert.match(textOf(missing), /dish_id|Invalid|validation/i);
-    const badType = await call(s.client, "search_restaurants", { limit: "many" as any });
-    assert.equal(badType.isError, true);
+    await assert.rejects(
+      () => s.client.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001", quantity: 99 } }),
+      (err: any) => err?.code === -32602 && /quantity/i.test(String(err.message))
+    );
+    const view = await call(s.client, "view_cart", {});
+    assert.ok(!view.isError, textOf(view));
+    assert.equal(view.structuredContent.items.length, 0);
   } finally {
     await s.close();
   }
+});
 
-  // At the JSON-RPC level those come back as proper isError results, not 500s.
-  const badQty = await rawToolCall(token, "add_to_cart", { dish_id: "D0001", quantity: 99 });
-  assert.equal(badQty.isError, true, "bad quantity must be an error");
-  assert.match(badQty.text, /quantity|Invalid|validation/i);
-  const missing = await rawToolCall(token, "add_to_cart", {});
-  assert.equal(missing.isError, true, "missing dish_id must be an error");
-  const unknownTool = await rawToolCall(token, "drop_table", {});
-  assert.equal(unknownTool.isError, true, "unknown tool must be an error");
-
-  // Nothing got into the cart through any of the failed calls.
-  const s2 = await connect(token);
+test("MCP search_restaurants caps max_price at the user's budget", async () => {
+  const token = await evalToken({ diet: "nonveg", allergens: [], city: "Mumbai", budget: 500 });
+  const s = await connect(token);
   try {
-    const cart = await call(s2.client, "view_cart", {});
-    assert.equal(cart.structuredContent.items.length, 0);
+    const res = await call(s.client, "search_restaurants", { max_price: 100000, limit: 20, per_restaurant: 10 });
+    assert.ok(!res.isError, textOf(res));
+    const matches = res.structuredContent.restaurants.flatMap((r: any) => r.matches);
+    assert.ok(matches.length > 0);
+    assert.ok(matches.every((d: any) => d.price <= 500), "max_price must never raise the budget cap");
   } finally {
-    await s2.close();
+    await s.close();
   }
 });
 

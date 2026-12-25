@@ -14,6 +14,8 @@ import type { User } from "./core.ts";
 import { TOOLS } from "./tools.ts";
 
 const SERVER_INFO = { name: "twiggy-genie", version: "2.0.0" };
+const TOOL_BY_NAME = new Map(TOOLS.map((t) => [t.name, t] as const));
+const INVALID_PARAMS = -32602;
 
 const INSTRUCTIONS =
   "Twiggy Genie orders food from 120 restaurants across 6 Indian cities. " +
@@ -24,6 +26,67 @@ const INSTRUCTIONS =
 
 function toolError(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true };
+}
+
+interface ToolCallProtocolError {
+  message: string;
+  data?: { tool?: string; issues?: Array<{ path: string; message: string }> };
+}
+
+/**
+ * MCP spec: malformed `tools/call` requests (unknown tool, missing/extra
+ * params, invalid arguments) are JSON-RPC protocol errors (-32602), not
+ * successful tool results with `isError: true`. Business refusals (allergen,
+ * diet, budget, closed kitchen, bad confirmation id...) stay tool results.
+ *
+ * The MCP SDK 1.32 `McpServer` catches every error from its CallTool handler
+ * and wraps it in a CallToolResult, so we validate against the same Zod schema
+ * here, before handing the request to the transport. Valid calls pass through
+ * untouched; invalid ones never reach the SDK or the tool handler.
+ */
+function validateToolsCall(body: any): ToolCallProtocolError | null {
+  if (!body || typeof body !== "object" || Array.isArray(body) || body.method !== "tools/call") return null;
+  const params = body.params;
+  if (!params || typeof params !== "object" || Array.isArray(params)) {
+    return { message: "Invalid params: tools/call requires a params object with a tool name." };
+  }
+  if (typeof params.name !== "string" || params.name.trim() === "") {
+    return { message: "Invalid params: tools/call requires a non-empty tool name." };
+  }
+  const tool = TOOL_BY_NAME.get(params.name);
+  if (!tool) return { message: `Unknown tool: ${params.name}` };
+  const rawArgs = params.arguments;
+  if (rawArgs !== undefined && (rawArgs === null || typeof rawArgs !== "object" || Array.isArray(rawArgs))) {
+    return {
+      message: `Input validation error: Invalid arguments for tool ${tool.name}: arguments must be an object.`,
+      data: { tool: tool.name },
+    };
+  }
+  const parsed = tool.inputSchema.safeParse(rawArgs ?? {});
+  if (!parsed.success) {
+    const issues = parsed.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`);
+    return {
+      message: `Input validation error: Invalid arguments for tool ${tool.name}: ${issues.join("; ")}`,
+      data: {
+        tool: tool.name,
+        issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })),
+      },
+    };
+  }
+  return null;
+}
+
+/** Pre-validates a single JSON-RPC message or every entry of a batch payload. */
+function invalidToolsCalls(body: any): Array<{ id: unknown; error: ToolCallProtocolError }> {
+  const items = Array.isArray(body) ? body : [body];
+  const failures: Array<{ id: unknown; error: ToolCallProtocolError }> = [];
+  for (const item of items) {
+    const error = validateToolsCall(item);
+    if (!error) continue;
+    const id = item && typeof item === "object" && "id" in item ? item.id ?? null : null;
+    failures.push({ id, error });
+  }
+  return failures;
 }
 
 export async function handleMcpRequest(user: User, req: Request, res: Response): Promise<void> {
@@ -44,6 +107,21 @@ export async function handleMcpRequest(user: User, req: Request, res: Response):
   const accept = String(req.headers.accept ?? "");
   if (!accept.includes("application/json") || !accept.includes("text/event-stream")) {
     req.headers.accept = "application/json, text/event-stream";
+  }
+
+  const invalidCalls = invalidToolsCalls(req.body);
+  if (invalidCalls.length) {
+    const errors = invalidCalls.map(({ id, error }) => ({
+      jsonrpc: "2.0",
+      id,
+      error: {
+        code: INVALID_PARAMS,
+        message: error.message,
+        ...(error.data ? { data: error.data } : {}),
+      },
+    }));
+    res.status(200).json(Array.isArray(req.body) ? errors : errors[0]);
+    return;
   }
 
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });

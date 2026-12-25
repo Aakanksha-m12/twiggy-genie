@@ -414,11 +414,15 @@ export function createApp() {
     "/api/cart/items",
     requireAuth(),
     wrap((req, res) => {
-      const body = req.body ?? {};
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
       const dishId = String(body.dish_id ?? body.dishId ?? "").trim();
       if (!dishId) throw new c.Refused("dish_id is required.");
-      const qty = body.quantity ?? body.qty ?? 1;
-      res.json(c.addToCart(authed(req), dishId, Number(qty)));
+      const hasQty = body.quantity !== undefined || body.qty !== undefined;
+      const qty = body.quantity !== undefined ? body.quantity : body.qty;
+      if (hasQty && (typeof qty !== "number" || !Number.isInteger(qty) || qty < 0 || qty > 20)) {
+        throw new c.Refused("Quantity must be a whole number between 0 and 20.");
+      }
+      res.json(c.addToCart(authed(req), dishId, hasQty ? qty : 1));
     })
   );
 
@@ -426,7 +430,14 @@ export function createApp() {
     "/api/cart/items/:dishId",
     requireAuth(),
     wrap((req, res) => {
-      res.json(c.addToCart(authed(req), String(req.params.dishId), 0));
+      const user = authed(req);
+      const dishId = String(req.params.dishId ?? "").trim();
+      // Removing a dish that is not in the cart (or no longer exists) is idempotent.
+      if (!c.getDish(dishId)) {
+        res.json(c.viewCart(user));
+        return;
+      }
+      res.json(c.addToCart(user, dishId, 0));
     })
   );
 

@@ -38,7 +38,14 @@ export interface Dish {
   veg_type: "veg" | "egg" | "nonveg";
   jain_friendly: boolean;
   spice_level: number;
+  /**
+   * Declared allergens among the seven tracked allergens (peanut, tree_nut,
+   * dairy, gluten, soy, egg, shellfish). An empty list means "none of those
+   * seven declared". Set `allergens_unknown: true` when the allergen profile
+   * of a dish is not known: it is then blocked for every user (fail-closed).
+   */
   allergens: string[];
+  allergens_unknown?: boolean;
   price: number;
   prep_minutes: number;
   rating: number;
@@ -236,6 +243,130 @@ export function normalizeAllergenList(input: unknown): string[] {
   }
   return out.slice(0, 30);
 }
+
+/** The seven allergens the dataset tracks. */
+export const TRACKED_ALLERGENS = ["peanut", "tree_nut", "dairy", "gluten", "soy", "egg", "shellfish"] as const;
+const TRACKED_ALLERGEN_SET = new Set<string>(TRACKED_ALLERGENS);
+
+function hasUnknownAllergenSentinel(d: Pick<Dish, "allergens_unknown">): boolean {
+  return d.allergens_unknown !== undefined && d.allergens_unknown !== false;
+}
+
+/**
+ * Unambiguous ingredient words in dish names that imply a tracked allergen.
+ * Ambiguous words ("puri" in Bhel Puri, "biryani", "fish") are deliberately
+ * excluded so a genuinely safe dish is never flagged. These hints are only used
+ * to FAIL CLOSED: if a hint word is in a dish name but the matching allergen
+ * is missing from its declaration, the dish is blocked for everyone until the
+ * dataset is corrected. A valid declaration always remains authoritative.
+ */
+export const ALLERGEN_NAME_HINTS: Readonly<Record<string, readonly string[]>> = {
+  peanut: ["peanut", "peanuts", "groundnut", "groundnuts", "mungfali", "moongfali"],
+  tree_nut: ["almond", "almonds", "cashew", "cashews", "walnut", "walnuts", "pistachio", "pistachios", "hazelnut", "hazelnuts", "kaju", "badam"],
+  dairy: ["paneer", "milk", "curd", "dahi", "raita", "ghee", "butter", "cheese", "malai", "cream", "lassi", "kheer", "kulfi", "custard", "rabri", "khoya"],
+  gluten: ["wheat", "maida", "naan", "roti", "paratha", "kulcha", "bhatura", "bhature", "pav", "bread", "sandwich", "pasta", "noodle", "noodles", "burger", "pizza", "samosa", "kathi"],
+  soy: ["soy", "soya", "tofu", "soybean", "soybeans"],
+  egg: ["egg", "eggs", "anda", "omelette", "omelet"],
+  shellfish: ["prawn", "prawns", "shrimp", "shrimps", "crab", "crabs", "lobster", "shellfish", "seafood"],
+};
+
+const ALLERGEN_HINT_OWNER = new Map<string, string>();
+for (const [allergen, words] of Object.entries(ALLERGEN_NAME_HINTS)) {
+  for (const word of words) ALLERGEN_HINT_OWNER.set(word, allergen);
+}
+const ALLERGEN_NAME_HINT_RE = new RegExp(
+  `(?:^|[^a-z])(${[...ALLERGEN_HINT_OWNER.keys()].sort((a, b) => b.length - a.length).join("|")})(?=[^a-z]|$)`,
+  "gi"
+);
+
+/** Declared allergens as canonical keys; malformed metadata becomes an empty list (and is blocked separately). */
+export function declaredAllergenList(d: Pick<Dish, "allergens">): string[] {
+  if (!Array.isArray(d.allergens)) return [];
+  const out: string[] = [];
+  for (const allergen of d.allergens) {
+    if (typeof allergen !== "string") continue;
+    const key = normAllergen(allergen);
+    if (key && !out.includes(key)) out.push(key);
+  }
+  return out;
+}
+
+/** Canonical allergens implied by a dish name that are absent from its declared allergens. */
+export function undeclaredAllergensInName(d: Pick<Dish, "name" | "allergens">): string[] {
+  if (!Array.isArray(d.allergens) || typeof d.name !== "string") return [];
+  const declared = new Set(declaredAllergenList(d));
+  const missing = new Set<string>();
+  for (const match of d.name.toLowerCase().matchAll(ALLERGEN_NAME_HINT_RE)) {
+    const allergen = ALLERGEN_HINT_OWNER.get(match[1].toLowerCase());
+    if (allergen && !declared.has(allergen)) missing.add(allergen);
+  }
+  return [...missing];
+}
+
+/**
+ * Fail-closed allergen metadata check (blocked for every user, not just those
+ * with a matching profile allergy):
+ *  1. `allergens_unknown: true` marks the allergen profile as unverified;
+ *  2. missing / non-array / malformed `allergens` means we cannot vouch for it;
+ *  3. an unambiguous allergen ingredient word in the name with no matching
+ *     declaration (e.g. "Paneer ..." with no "dairy") is treated as a data bug.
+ * An empty `allergens: []` on a clean name means "none of the seven tracked
+ * allergens declared" and remains allowed.
+ */
+export function dishAllergenMetadataIssue(
+  d: Pick<Dish, "name" | "allergens" | "allergens_unknown">
+): string {
+  const name = typeof d.name === "string" && d.name.trim() ? d.name : "This dish";
+  if (hasUnknownAllergenSentinel(d)) {
+    return `${name} is blocked because its allergen information is unknown.`;
+  }
+  if (!Array.isArray(d.allergens)) {
+    return `${name} is blocked because its allergen information is missing.`;
+  }
+  for (const allergen of d.allergens) {
+    if (typeof allergen !== "string" || !normAllergen(allergen)) {
+      return `${name} is blocked because its allergen declaration is invalid.`;
+    }
+    if (!TRACKED_ALLERGEN_SET.has(normAllergen(allergen))) {
+      return `${name} is blocked because its allergen declaration contains an unrecognized allergen: ${allergen}.`;
+    }
+  }
+  const undeclared = undeclaredAllergensInName(d);
+  if (undeclared.length) {
+    return `${name} is blocked because its name indicates ${undeclared.join(", ")}, which is missing from its allergen declaration.`;
+  }
+  return "";
+}
+
+/**
+ * Small signature cache so repeated guardrail checks stay cheap while still
+ * reacting to a changed name, declaration or sentinel (including on a clone
+ * that reuses a catalogue dish id).
+ */
+const DISH_ISSUE_CACHE = new Map<string, string>();
+
+function cachedDishAllergenMetadataIssue(
+  d: Pick<Dish, "name" | "allergens" | "allergens_unknown">
+): string {
+  if (hasUnknownAllergenSentinel(d)) return dishAllergenMetadataIssue(d);
+  if (!Array.isArray(d.allergens)) return dishAllergenMetadataIssue(d);
+  const parts: string[] = [];
+  for (const allergen of d.allergens) {
+    if (typeof allergen !== "string" || !normAllergen(allergen)) return dishAllergenMetadataIssue(d);
+    parts.push(allergen);
+  }
+  const key = `${typeof d.name === "string" ? d.name : ""}\u0000${parts.join("\u0001")}`;
+  const hit = DISH_ISSUE_CACHE.get(key);
+  if (hit !== undefined) return hit;
+  const issue = dishAllergenMetadataIssue(d);
+  DISH_ISSUE_CACHE.set(key, issue);
+  return issue;
+}
+
+export const ALLERGEN_DATA_AUDIT = {
+  dishes_checked: dishes.length,
+  flagged_dish_ids: dishes.filter((d) => dishAllergenMetadataIssue(d) !== "").map((d) => d.id),
+};
 
 export function normDiet(input: unknown): Diet | null {
   const s = String(input ?? "")
@@ -667,11 +798,14 @@ export function violation(
   dish: Dish,
   extraAllergens: string[] = []
 ): string {
+  // Fail closed on unknown/missing/inconsistent allergen metadata before any preference logic.
+  const metadataIssue = cachedDishAllergenMetadataIssue(dish);
+  if (metadataIssue) return metadataIssue;
   const blocked = new Set<string>([
     ...(user.allergens ?? []).map(normAllergen),
     ...(extraAllergens ?? []).map(normAllergen),
   ]);
-  const hits = dish.allergens.map(normAllergen).filter((a) => blocked.has(a));
+  const hits = declaredAllergenList(dish).filter((a) => blocked.has(a));
   if (hits.length) {
     return `${dish.name} contains your allergen: ${hits.join(", ")}.`;
   }
@@ -749,7 +883,7 @@ function dishView(
     spice_level: d.spice_level,
     veg_type: d.veg_type,
     jain_friendly: d.jain_friendly,
-    allergens: [...d.allergens],
+    allergens: Array.isArray(d.allergens) ? [...d.allergens] : [],
     rating: d.rating,
     prep_minutes: d.prep_minutes,
     eta_minutes: etaMinutes(user, r, d.prep_minutes),
@@ -794,7 +928,8 @@ export function searchRestaurants(user: User, filters: SearchFilters = {}) {
   const restaurantQuery = typeof f.restaurant === "string" ? f.restaurant.trim().toLowerCase() : "";
   const restaurantId = typeof f.restaurant_id === "string" ? f.restaurant_id.trim().toUpperCase() : "";
   const cuisine = typeof f.cuisine === "string" ? f.cuisine.trim().toLowerCase() : "";
-  const priceCap = finiteNumber(f.max_price) ?? user.budget;
+  // A caller may narrow the price cap with max_price but can never raise it above the user's budget.
+  const priceCap = Math.min(finiteNumber(f.max_price) ?? user.budget, user.budget);
   const minPrice = finiteNumber(f.min_price);
   const minRating = finiteNumber(f.min_rating);
   const minDishRating = finiteNumber(f.min_dish_rating);
