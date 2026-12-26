@@ -21,7 +21,7 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Tests (guardrails, REST API, MCP)
+      - name: Tests (guardrails, REST API, groups, LLM planner with mock server, MCP)
         run: npm test
 
       - name: Eval — all 40 intents end-to-end against a fresh local server

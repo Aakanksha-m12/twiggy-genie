@@ -33,9 +33,10 @@
       <p class="hero-kicker">Food ordering that behaves, inside any AI assistant</p>
       <h1 class="hero-title">Tell Genie what you feel like eating.</h1>
       <p class="hero-lede">
-        Genie turns a sentence into a safe order from 120 Twiggy kitchens across six cities. It checks your diet,
-        allergies and budget <strong>in code</strong>, prints a preview, and waits for your yes. Order right here,
-        or plug the same eight tools into Claude, Cursor or your own agent over MCP.
+        Genie turns a sentence into a safe order from 120 Twiggy kitchens across six cities — with weather-aware
+        picks, a shared-link group order for friends, and diet, allergies and budget <strong>checked in code</strong>
+        before anything is placed. Order right here, browse every open kitchen in your city, or plug the same eight
+        tools into Claude, Cursor or your own agent over MCP.
       </p>
       <div class="hero-actions">
         <button class="btn btn-marigold btn-lg" id="btnDemo" type="button">
@@ -45,6 +46,7 @@
         <button class="btn btn-ghost-light btn-lg" id="btnOpenSignup" type="button">Create an account</button>
       </div>
       <p class="hero-note" id="demoNote">One click signs you in as the demo diner: Mumbai, veg, peanut allergy, ₹500 budget.</p>
+      <p class="invite-banner" id="inviteBanner" role="status" hidden></p>
       <ul class="hero-trust">
         <li><span class="tick" aria-hidden="true">✓</span> Allergens &amp; diet never slip through</li>
         <li><span class="tick" aria-hidden="true">✓</span> Above ₹2,000 needs a second yes</li>
@@ -96,8 +98,10 @@
     <div class="marquee-track">
       <span class="marquee-pill">chicken biryani for two</span>
       <span class="marquee-pill">a dessert under 150</span>
+      <span class="marquee-pill">something warm for the rain</span>
       <span class="marquee-pill">jain food, gluten free</span>
       <span class="marquee-pill">order 10 paneer biryanis for the office</span>
+      <span class="marquee-pill">start a group order for my friends</span>
       <span class="marquee-pill">mera usual mangao</span>
       <span class="marquee-pill">swap the paneer for something less spicy</span>
       <span class="marquee-pill">make it two</span>
@@ -105,8 +109,10 @@
       <span class="marquee-pill">track my order</span>
       <span class="marquee-pill" aria-hidden="true">chicken biryani for two</span>
       <span class="marquee-pill" aria-hidden="true">a dessert under 150</span>
+      <span class="marquee-pill" aria-hidden="true">something warm for the rain</span>
       <span class="marquee-pill" aria-hidden="true">jain food, gluten free</span>
       <span class="marquee-pill" aria-hidden="true">order 10 paneer biryanis for the office</span>
+      <span class="marquee-pill" aria-hidden="true">start a group order for my friends</span>
       <span class="marquee-pill" aria-hidden="true">mera usual mangao</span>
       <span class="marquee-pill" aria-hidden="true">swap the paneer for something less spicy</span>
       <span class="marquee-pill" aria-hidden="true">make it two</span>
@@ -125,12 +131,20 @@
       <p><code>search_restaurants</code>, <code>get_menu</code>, <code>add_to_cart</code>, <code>view_cart</code>, <code>preview_order</code>, <code>place_order</code>, <code>track_order</code>, <code>cancel_order</code> — typed, per-user, over Streamable HTTP.</p>
     </article>
     <article class="feature">
+      <h3>Group orders by shared link</h3>
+      <p>The host picks one open kitchen and sends a link. Friends sign in, add dishes checked against their own diet and allergens, and the host previews and places one order that stays inside the host’s budget.</p>
+    </article>
+    <article class="feature">
+      <h3>Weather-aware suggestions</h3>
+      <p>Current conditions for your city are fetched on the server and turned into dish ideas that actually exist on the menu — rainy-day comfort food, something cool for a hot afternoon — alongside the usual time-of-day picks.</p>
+    </article>
+    <article class="feature">
       <h3>Tracking pushed into the chat</h3>
-      <p>PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Status changes arrive over Server-Sent Events while the order is live; cancelling works until PREPARING ends.</p>
+      <p>PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED. Status changes arrive over Server-Sent Events while the order is live; your own order history and cancellation stay one tap away.</p>
     </article>
     <article class="feature">
       <h3>English, Hinglish or voice</h3>
-      <p>“mujhe ek light jain lunch mangao”, “bina dairy kuch chahiye”, “haan ji”. Type it, tap the mic, or let Genie read the reply back. Your usual order is one message away.</p>
+      <p>“mujhe ek light jain lunch mangao”, “bina dairy kuch chahiye”, “haan ji”. Type it, tap the mic, or let Genie read the reply back. Browse every open restaurant in your city, or keep your usual one message away.</p>
     </article>
   </section>
 
@@ -197,6 +211,10 @@
     </a>
 
     <div class="topbar-right">
+      <button class="icon-btn has-label" id="btnGroup" type="button" title="Group order — share a link and order together" aria-label="Group order">
+        <svg viewBox="0 0 24 24" width="19" height="19" aria-hidden="true"><circle cx="9" cy="8.5" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 19c.4-3.2 2.4-5 5.5-5s5.1 1.8 5.5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="9.5" r="2.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 14.2c2.4.1 3.9 1.6 4.3 4.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Group</span>
+      </button>
       <button class="profile-pill" id="openProfile" type="button" aria-label="Edit your profile" title="Edit profile">
         <span class="avatar" id="avatarInitial" aria-hidden="true">D</span>
         <span class="pill pill-city" id="pillCity">Mumbai</span>
@@ -235,6 +253,7 @@
 
     <!-- Order rail -->
     <aside class="rail" id="rail" aria-label="Your order">
+      <div id="discoverZone"></div>
       <div id="ticketZone"></div>
       <div id="trackerZone"></div>
       <div id="ordersZone"></div>
@@ -280,7 +299,7 @@
       </label>
       <p class="form-error" id="authError" role="alert" hidden></p>
       <button class="btn btn-marigold btn-block" type="submit">Sign in</button>
-      <p class="form-hint">Just looking? <button class="link-btn" id="btnDemoFromModal" type="button">Use the demo diner</button> — demo@twiggy.test / demo12345.</p>
+      <p class="form-hint">Just looking? <button class="link-btn" id="btnDemoFromModal" type="button">Use the demo diner</button> — one click, no signup needed.</p>
     </form>
 
     <form id="signupForm" class="form" novalidate hidden>
@@ -429,6 +448,32 @@
         <span><code>cancel_order</code> until PREPARING ends</span>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- Group order modal                                                       -->
+<!-- ===================================================================== -->
+<div class="modal" id="groupModal" hidden>
+  <div class="modal-backdrop" data-close="groupModal"></div>
+  <div class="modal-panel modal-wide" role="dialog" aria-modal="true" aria-labelledby="groupTitle">
+    <button class="modal-x" type="button" data-close="groupModal" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <div id="groupModalBody"></div>
+  </div>
+</div>
+
+<!-- ===================================================================== -->
+<!-- Browse restaurants modal                                                -->
+<!-- ===================================================================== -->
+<div class="modal" id="browseModal" hidden>
+  <div class="modal-backdrop" data-close="browseModal"></div>
+  <div class="modal-panel modal-wide" role="dialog" aria-modal="true" aria-labelledby="browseTitle">
+    <button class="modal-x" type="button" data-close="browseModal" aria-label="Close">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+    </button>
+    <div id="browseModalBody"></div>
   </div>
 </div>
 

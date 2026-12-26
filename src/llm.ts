@@ -67,6 +67,8 @@ export interface RunLLMTurnArgs {
   runTool: (name: string, args: any) => { ok: true; result: any } | { ok: false; error: string };
   onToken?: (token: string) => void;
   onToolStart?: (name: string, args: any) => void;
+  /** Called instead of runTool when the model asks for a tool it was not offered. */
+  onToolBlocked?: (name: string, args: Record<string, any>, error: string) => void;
   maxRounds?: number;
   signal?: AbortSignal;
 }
@@ -188,6 +190,11 @@ export async function runLLMTurn(args: RunLLMTurnArgs): Promise<LLMTurnResult> {
     { role: "user", content: args.userMessage },
   ];
   const tools = toolJsonSchemasForLLM();
+  // Defence in depth: only the tools actually offered to the model may run.
+  // This keeps place_order (never offered) unreachable even if a model emits it.
+  const allowedToolNames = new Set<string>(
+    tools.map((t: any) => String(t?.function?.name ?? "")).filter(Boolean)
+  );
 
   try {
     for (let round = 0; round < maxRounds; round++) {
@@ -271,6 +278,18 @@ export async function runLLMTurn(args: RunLLMTurnArgs): Promise<LLMTurnResult> {
           parsedArgs = raw && typeof raw === "object" ? raw : {};
         } catch {
           parsedArgs = {};
+        }
+        if (!allowedToolNames.has(tc.name)) {
+          const error = `Tool ${tc.name || "(unnamed)"} is not available to the planner.`;
+          args.onToolBlocked?.(tc.name, parsedArgs, error);
+          outcomes.push({ name: tc.name, arguments: parsedArgs, ok: false, error, ms: 0, summary: error });
+          messages.push({
+            role: "tool",
+            tool_call_id: tc.id,
+            name: tc.name,
+            content: JSON.stringify({ error }),
+          });
+          continue;
         }
         args.onToolStart?.(tc.name, parsedArgs);
         const started = Date.now();

@@ -11,6 +11,7 @@ import * as c from "./core.ts";
 import { handleChat } from "./agent.ts";
 import { handleMcpRequest } from "./mcp-http.ts";
 import { previewTtlMs, timeOfDayWord } from "./agent-shared.ts";
+import { buildWeatherSuggestions, weatherForUser } from "./weather.ts";
 
 export const VERSION = "2.0.0";
 
@@ -220,7 +221,6 @@ export function createApp() {
       cuisines: c.CUISINES,
       sim_speed: c.simSpeed(),
       preview_ttl_seconds: Math.round(previewTtlMs() / 1000),
-      demo: { email: "demo@twiggy.test", password: "demo12345" },
     });
   });
 
@@ -258,6 +258,24 @@ export function createApp() {
         }
         throw err;
       }
+    })
+  );
+
+  /**
+   * One-click demo sign-in for the landing page. The demo diner is the same
+   * seeded account that /api/login accepts with its documented credentials,
+   * but no credentials are sent to or returned by the browser.
+   * Set DEMO_LOGIN_DISABLED=1 to turn this endpoint off.
+   */
+  app.post(
+    "/api/demo-login",
+    authLimiter,
+    wrap((_req, res) => {
+      if ((process.env.DEMO_LOGIN_DISABLED ?? "").trim() === "1") {
+        throw new c.Refused("Demo sign-in is turned off on this server.");
+      }
+      const session = c.createDemoSession();
+      res.json({ token: session.token, user: c.publicUser(session.user) });
     })
   );
 
@@ -383,6 +401,15 @@ export function createApp() {
       };
       const result = c.searchRestaurants(user, filters);
       res.json({ ...result, city: user.city, budget: user.budget });
+    })
+  );
+
+  /** Every open kitchen in the signed-in user's city (for browsing + group hosts). */
+  app.get(
+    "/api/city/restaurants",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json(c.listOpenCityRestaurants(authed(req)));
     })
   );
 
@@ -556,13 +583,159 @@ export function createApp() {
   app.get(
     "/api/suggestions",
     requireAuth(),
-    wrap((req, res) => {
+    wrap(async (req, res) => {
+      const user = authed(req);
       const tod = timeOfDayWord();
+      const timeSuggestions = TIME_IDEAS[tod] ?? TIME_IDEAS.dinner;
+      const weather = await weatherForUser(user, c.cityCentroid[user.city]);
+      const weatherSuggestions = weather ? buildWeatherSuggestions(weather.condition) : [];
+      const suggestions: string[] = [];
+      for (const idea of [...weatherSuggestions, ...timeSuggestions]) {
+        if (!suggestions.includes(idea)) suggestions.push(idea);
+      }
       res.json({
         time_of_day: tod,
-        suggestions: TIME_IDEAS[tod] ?? TIME_IDEAS.dinner,
-        usual: c.getUsualOrder(authed(req)),
+        suggestions: suggestions.slice(0, 6),
+        time_suggestions: timeSuggestions,
+        weather,
+        weather_suggestions: weatherSuggestions,
+        usual: c.getUsualOrder(user),
       });
+    })
+  );
+
+  // -------------------------------------------------------------------------
+  // Group orders via shared link
+  // -------------------------------------------------------------------------
+  // Every route is bearer-authenticated. Whoever holds an invite link can
+  // preview and join the group once signed in; only the token's SHA-256 hash
+  // is stored, and only the host can preview, place, rotate the link or cancel.
+
+  app.get(
+    "/api/groups",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json({ groups: c.listGroupOrders(authed(req), num(req.query.limit) ?? 10) });
+    })
+  );
+
+  app.post(
+    "/api/groups",
+    requireAuth(),
+    wrap((req, res) => {
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      res.status(201).json(c.createGroupOrder(authed(req), String(body.restaurant_id ?? "")));
+    })
+  );
+
+  app.get(
+    "/api/groups/invite/:token",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json({ group: c.inspectGroupInvite(authed(req), String(req.params.token ?? "")) });
+    })
+  );
+
+  app.post(
+    "/api/groups/join",
+    requireAuth(),
+    wrap((req, res) => {
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      res.json({ group: c.joinGroupOrder(authed(req), String(body.token ?? "")) });
+    })
+  );
+
+  app.get(
+    "/api/groups/:id",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json({ group: c.getGroupOrder(authed(req), String(req.params.id ?? "")) });
+    })
+  );
+
+  app.get(
+    "/api/groups/:id/menu",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json(c.getGroupMenu(authed(req), String(req.params.id ?? "")));
+    })
+  );
+
+  app.post(
+    "/api/groups/:id/items",
+    requireAuth(),
+    wrap((req, res) => {
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const dishId = String(body.dish_id ?? body.dishId ?? "").trim();
+      if (!dishId) throw new c.Refused("dish_id is required.");
+      const hasQty = body.quantity !== undefined || body.qty !== undefined;
+      const qty = body.quantity !== undefined ? body.quantity : body.qty;
+      if (hasQty && (typeof qty !== "number" || !Number.isInteger(qty) || qty < 0 || qty > 20)) {
+        throw new c.Refused("Quantity must be a whole number between 0 and 20.");
+      }
+      const participantId = typeof body.participant_id === "string" ? body.participant_id : undefined;
+      const group = c.setGroupItem(
+        authed(req),
+        String(req.params.id ?? ""),
+        dishId,
+        hasQty ? qty : 1,
+        participantId
+      );
+      res.json({ group });
+    })
+  );
+
+  app.delete(
+    "/api/groups/:id/items/:dishId",
+    requireAuth(),
+    wrap((req, res) => {
+      const participantId = typeof req.query.participant_id === "string" ? req.query.participant_id : undefined;
+      const group = c.removeGroupItem(
+        authed(req),
+        String(req.params.id ?? ""),
+        String(req.params.dishId ?? ""),
+        participantId
+      );
+      res.json({ group });
+    })
+  );
+
+  app.post(
+    "/api/groups/:id/invite",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json(c.rotateGroupInvite(authed(req), String(req.params.id ?? "")));
+    })
+  );
+
+  app.post(
+    "/api/groups/:id/cancel",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json({ group: c.cancelGroupOrder(authed(req), String(req.params.id ?? "")) });
+    })
+  );
+
+  app.post(
+    "/api/groups/:id/preview",
+    requireAuth(),
+    wrap((req, res) => {
+      res.json(c.previewGroupOrder(authed(req), String(req.params.id ?? "")));
+    })
+  );
+
+  app.post(
+    "/api/groups/:id/place",
+    requireAuth(),
+    wrap((req, res) => {
+      const body = req.body && typeof req.body === "object" && !Array.isArray(req.body) ? req.body : {};
+      const order = c.placeGroupOrder(
+        authed(req),
+        String(req.params.id ?? ""),
+        String(body.confirmation_id ?? ""),
+        body.confirm_high_value === true
+      );
+      res.status(201).json(order);
     })
   );
 
@@ -581,6 +754,14 @@ export function createApp() {
   // -------------------------------------------------------------------------
   // Static UI + 404 + error handler
   // -------------------------------------------------------------------------
+
+  // Shareable group-order link: serves the app shell. The browser reads the
+  // token from the path, asks the visitor to sign in, then joins the group.
+  const indexFile = fileURLToPath(new URL("../public/index.html", import.meta.url));
+  app.get("/g/:token", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.sendFile(indexFile);
+  });
 
   const publicDir = fileURLToPath(new URL("../public", import.meta.url));
   app.use(express.static(publicDir, { index: "index.html", maxAge: "5m" }));

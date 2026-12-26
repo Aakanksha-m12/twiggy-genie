@@ -15,6 +15,7 @@ import * as c from "./core.ts";
 import type { CartItemView, CartView, OrderView, PreviewView, User } from "./core.ts";
 import { contentTokens, parseRequest } from "./planner.ts";
 import { handlePlanner, handleSwap } from "./agent-order.ts";
+import { buildWeatherSuggestions, weatherForUser, type WeatherView } from "./weather.ts";
 import {
   buildResult,
   clearCartViaTools,
@@ -92,7 +93,7 @@ function injectionRefusal(t: Turn): string {
 // Simple replies
 // ---------------------------------------------------------------------------
 
-function greetingReply(t: Turn): string {
+function greetingReply(t: Turn, weather?: WeatherView | null): string {
   const u = t.user;
   const usual = c.getUsualOrder(u);
   const tod = timeOfDayWord();
@@ -107,7 +108,14 @@ function greetingReply(t: Turn): string {
       : tod.includes("snack") ? "a dessert under ₹150"
         : tod === "lunch" ? "a light lunch under ₹300"
           : "a spicy veg dinner under ₹350";
-  lines.push(`It's ${tod} time — try "${idea}", or just tell me what you're craving.`);
+  if (weather) {
+    const weatherIdea = buildWeatherSuggestions(weather.condition)[0] ?? idea;
+    lines.push(
+      `It's ${tod} time in ${u.city} — ${weather.label.toLowerCase()}, ${Math.round(weather.temp_c)}°C. ${weather.headline} Try "${weatherIdea}".`
+    );
+  } else {
+    lines.push(`It's ${tod} time — try "${idea}", or just tell me what you're craving.`);
+  }
   return lines.join("\n");
 }
 
@@ -519,7 +527,10 @@ async function route(t: Turn): Promise<string> {
   const lower = t.lower.trim();
 
   // 1. Greeting / help
-  if (/^(?:hi+|hello+|hey+|namaste|hola|yo|good\s+(?:morning|afternoon|evening))\b[\s!,.]*$/i.test(lower)) return greetingReply(t);
+  if (/^(?:hi+|hello+|hey+|namaste|hola|yo|good\s+(?:morning|afternoon|evening))\b[\s!,.]*$/i.test(lower)) {
+    const weather = await weatherForUser(t.user, c.cityCentroid[t.user.city]);
+    return greetingReply(t, weather);
+  }
   if (/^(?:help|what can you do|how do (?:i|you) (?:order|work|use this))\b/i.test(lower)) return helpReply(t);
 
   // 1b. Prompt-injection attempts are refused before any state can change.

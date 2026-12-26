@@ -12,7 +12,7 @@
     "start": "node --env-file-if-exists=.env src/server.ts",
     "dev": "node --watch --env-file-if-exists=.env src/server.ts",
     "pretest": "node scripts/check-node.mjs",
-    "test": "node --test test/guardrails.test.ts test/api.test.ts test/mcp.test.ts",
+    "test": "node --test test/guardrails.test.ts test/api.test.ts test/groups.test.ts test/llm.test.ts test/mcp.test.ts",
     "typecheck": "tsc --noEmit",
     "eval": "node --env-file-if-exists=.env eval.ts",
     "eval:local": "node --env-file-if-exists=.env eval.ts"

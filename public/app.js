@@ -16,7 +16,7 @@
   const state = {
     token: null,
     user: null,
-    config: { cities: [], cuisines: [], demo: { email: "demo@twiggy.test", password: "demo12345" } },
+    config: { cities: [], cuisines: [] },
     cart: null,
     pending: null,
     orders: [],
@@ -30,6 +30,25 @@
     mcpToken: null,
     chatStarted: false,
     expiryTimer: null,
+    // Group orders (shared-link group dining)
+    groupInvite: null,
+    groups: [],
+    group: null,
+    groupMenu: null,
+    groupSharePath: null,
+    groupShareFor: null,
+    groupPreview: null,
+    groupConfirmHigh: false,
+    groupBusy: false,
+    groupLoading: false,
+    groupPoll: null,
+    groupPollSig: "",
+    // City restaurant browsing / group-restaurant picker
+    cityRestaurants: null,
+    browseMenu: null,
+    browseLoading: false,
+    browseBusy: false,
+    browseError: "",
   };
 
   function esc(value) {
@@ -135,6 +154,8 @@
 
   function handleSessionLost() {
     stopTracker();
+    stopGroupPolling();
+    resetGroupState();
     storeToken(null);
     state.user = null;
     closeAllModals();
@@ -193,11 +214,13 @@
   function closeModal(el) {
     if (!el) return;
     el.hidden = true;
+    if (el.id === "groupModal") stopGroupPolling();
     if (!document.querySelector(".modal:not([hidden])")) document.body.classList.remove("modal-open");
   }
 
   function closeAllModals() {
     document.querySelectorAll(".modal").forEach((m) => (m.hidden = true));
+    stopGroupPolling();
     document.body.classList.remove("modal-open");
   }
 
@@ -209,6 +232,7 @@
     $("app").hidden = true;
     $("landing").hidden = false;
     closeAllModals();
+    setInviteLandingState();
     document.title = "Twiggy Genie \u2014 order food from any AI assistant";
     window.scrollTo(0, 0);
   }
@@ -232,7 +256,7 @@
     renderChips();
     renderRail();
     try {
-      await Promise.all([refreshCart(), refreshOrders(), refreshSuggestions(), refreshUsual()]);
+      await Promise.all([refreshCart(), refreshOrders(), refreshSuggestions(), refreshUsual(), refreshGroups()]);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) return;
       toast(err.message || "Couldn't load your kitchen.", true);
@@ -241,18 +265,22 @@
       state.chatStarted = true;
       pushWelcome();
     }
-    if (freshSignup) {
+    // Warm the city list in the background so the browse/group pickers open instantly.
+    loadCityRestaurants()
+      .then(() => renderDiscover())
+      .catch(() => {});
+    const joined = await attachPendingInvite();
+    if (freshSignup && !joined) {
       openProfile();
       toast("Welcome! Set your city, diet, allergens and budget so guardrails fit you.");
     }
   }
 
   async function demoLogin() {
-    const demo = state.config.demo || { email: "demo@twiggy.test", password: "demo12345" };
     const btns = [$("btnDemo"), $("btnDemoFromModal")];
     btns.forEach((b) => b && (b.disabled = true));
     try {
-      const res = await api("/api/login", { method: "POST", auth: false, body: demo });
+      const res = await api("/api/demo-login", { method: "POST", auth: false, body: {} });
       storeToken(res.token);
       state.user = res.user;
       state.chatStarted = false;
@@ -278,7 +306,13 @@
     $("segSignup").setAttribute("aria-selected", String(!isLogin));
     $("loginForm").hidden = !isLogin;
     $("signupForm").hidden = isLogin;
-    $("authTitle").textContent = isLogin ? "Welcome back to the counter" : "Pull up a stool";
+    $("authTitle").textContent = isLogin
+      ? state.groupInvite
+        ? "Sign in to join the group order"
+        : "Welcome back to the counter"
+      : state.groupInvite
+        ? "Create an account to join the group order"
+        : "Pull up a stool";
     $("authError").hidden = true;
     $("signupError").hidden = true;
     const target = isLogin ? $("loginEmail") : $("signupName");
@@ -348,7 +382,15 @@
       updateTopbar();
       closeModal($("profileModal"));
       toast("Profile saved \u2014 Genie now checks every dish against it.");
-      await Promise.all([refreshSuggestions(), refreshUsual()]);
+      state.cityRestaurants = null;
+      await Promise.all([refreshSuggestions(), refreshUsual(), refreshGroups()]);
+      loadCityRestaurants()
+        .then(() => {
+          renderDiscover();
+          if (!$("browseModal").hidden && !state.browseMenu) renderBrowseModal();
+          if (!$("groupModal").hidden && !state.group) renderGroupModal();
+        })
+        .catch(() => {});
       refreshWelcome();
       if (state.chatStarted) {
         pushGenieNote(
@@ -369,16 +411,18 @@
       /* token may already be gone */
     }
     stopTracker();
+    stopGroupPolling();
+    resetGroupState();
+    state.chatStarted = false;
+    $("messages").innerHTML = "";
+    state.welcomeShell = null;
     storeToken(null);
     state.user = null;
     state.cart = null;
     state.pending = null;
     state.orders = [];
     state.activeOrder = null;
-    state.chatStarted = false;
     state.suggestions = null;
-    $("messages").innerHTML = "";
-    state.welcomeShell = null;
     closeAllModals();
     showLanding();
     toast("Signed out. See you soon!");
@@ -388,17 +432,28 @@
   // Welcome message & suggestion chips
   // -------------------------------------------------------------------------
 
+  const WEATHER_CONDITIONS = ["clear", "cloudy", "fog", "drizzle", "rain", "thunderstorm", "snow", "hot", "cold", "humid"];
+
+  function weatherClass(condition) {
+    const c = String(condition || "").toLowerCase();
+    return WEATHER_CONDITIONS.includes(c) ? c : "cloudy";
+  }
+
   function welcomeText() {
     const u = state.user;
     const plan = state.suggestions;
     const tod = plan && plan.time_of_day ? plan.time_of_day : "meal time";
+    const w = plan && plan.weather;
     const guard = [`${u.diet} diet`];
     if (u.allergens && u.allergens.length) guard.push(`no ${u.allergens.join(", ")}`);
     guard.push(`${inr(u.budget)} budget`);
     let second = `I'll keep to your ${guard.join(" \u00b7 ")} and check everything in code before ordering.`;
     if (plan && plan.usual) second += ` Your usual from ${plan.usual.restaurant_name} is one tap away below.`;
+    const first = w
+      ? `Hi ${firstName()}! It's ${tod} time in ${u.city} \u2014 ${String(w.label || "outside").toLowerCase()}, ${Math.round(Number(w.temp_c) || 0)}\u00b0C. ${w.headline || ""}`.trim()
+      : `Hi ${firstName()}! It's ${tod} time in ${u.city}.`;
     return [
-      `Hi ${firstName()}! It's ${tod} time in ${u.city}.`,
+      first,
       second,
       "Tell me what you feel like eating \u2014 or tap a suggestion. I'll show a preview and wait for your yes before anything is ordered.",
     ].join("\n\n");
@@ -434,14 +489,43 @@
       b.addEventListener("click", () => sendMessage(value));
       wrap.appendChild(b);
     };
+    const plan = state.suggestions;
+    const weather = plan && plan.weather;
+    if (weather) {
+      const pill = document.createElement("span");
+      pill.className = "chip chip-weather is-" + weatherClass(weather.condition);
+      pill.title = weather.headline || "";
+      pill.setAttribute("aria-label", `Weather in ${weather.city || state.user.city}: ${weather.label}, ${Math.round(Number(weather.temp_c) || 0)} degrees Celsius. ${weather.headline || ""}`);
+      const dot = document.createElement("span");
+      dot.className = "weather-dot";
+      dot.setAttribute("aria-hidden", "true");
+      pill.appendChild(dot);
+      pill.appendChild(document.createTextNode(`${weather.label} \u00b7 ${Math.round(Number(weather.temp_c) || 0)}\u00b0C`));
+      wrap.appendChild(pill);
+    }
     const label = document.createElement("span");
     label.className = "chip-label";
     label.textContent = "Try";
     wrap.appendChild(label);
 
-    const plan = state.suggestions;
-    if (state.user && state.user.diet === "veg" && plan && plan.suggestions) {
-      plan.suggestions.slice(0, 2).forEach((text) => add(text.length > 42 ? text.slice(0, 40) + "\u2026" : text, text));
+    const shortened = (text) => (text.length > 42 ? text.slice(0, 40) + "\u2026" : text);
+    if (weather) {
+      // Weather-first picks, then the first time-of-day pick that isn't a duplicate.
+      const picks = [];
+      (plan.weather_suggestions || []).slice(0, 2).forEach((text) => {
+        if (text && !picks.some((p) => p.text === text)) picks.push({ text, weather: true });
+      });
+      for (const text of plan.time_suggestions || []) {
+        if (picks.length >= 3) break;
+        if (text && !picks.some((p) => p.text === text)) picks.push({ text, weather: false });
+      }
+      for (const text of plan.suggestions || []) {
+        if (picks.length >= 3) break;
+        if (text && !picks.some((p) => p.text === text)) picks.push({ text, weather: false });
+      }
+      picks.forEach((pick) => add(shortened(pick.text), pick.text, pick.weather ? "chip-weather-idea" : ""));
+    } else if (state.user && state.user.diet === "veg" && plan && plan.suggestions) {
+      plan.suggestions.slice(0, 2).forEach((text) => add(shortened(text), text));
     }
     add("Chicken biryani for two", "chicken biryani for two");
     if (plan && plan.usual) {
@@ -1103,20 +1187,22 @@
   function tickExpiry() {
     const el = $("previewTtl");
     const pending = state.pending;
-    if (!el || !pending) return;
-    const msLeft = pending.expires_at - Date.now();
-    if (msLeft <= 0) {
-      el.textContent = "expired \u2014 preview again";
-      el.style.color = "var(--chili)";
-      const btn = document.querySelector('#ticketZone [data-action="place"]');
-      if (btn) btn.disabled = true;
-    } else {
-      const totalSec = Math.ceil(msLeft / 1000);
-      const m = Math.floor(totalSec / 60);
-      const s = String(totalSec % 60).padStart(2, "0");
-      el.textContent = `expires in ${m}:${s}`;
-      el.style.color = "";
+    if (el && pending) {
+      const msLeft = pending.expires_at - Date.now();
+      if (msLeft <= 0) {
+        el.textContent = "expired \u2014 preview again";
+        el.style.color = "var(--chili)";
+        const btn = document.querySelector('#ticketZone [data-action="place"]');
+        if (btn) btn.disabled = true;
+      } else {
+        const totalSec = Math.ceil(msLeft / 1000);
+        const m = Math.floor(totalSec / 60);
+        const s = String(totalSec % 60).padStart(2, "0");
+        el.textContent = `expires in ${m}:${s}`;
+        el.style.color = "";
+      }
     }
+    tickGroupClocks();
   }
 
   // -------------------------------------------------------------------------
@@ -1352,6 +1438,7 @@
   }
 
   function renderRail() {
+    renderDiscover();
     renderTicket();
     renderTracker();
     renderOrders();
@@ -1367,6 +1454,962 @@
     $("tabChat").setAttribute("aria-current", tab === "chat" ? "page" : "false");
     $("tabOrder").setAttribute("aria-current", tab === "order" ? "page" : "false");
     if (tab === "chat") setTimeout(() => scrollToBottom(true), 30);
+  }
+
+  // -------------------------------------------------------------------------
+  // Group orders (shared link) + city restaurant browsing
+  // -------------------------------------------------------------------------
+
+  function resetGroupState() {
+    stopGroupPolling();
+    state.groupInvite = null;
+    state.groups = [];
+    state.group = null;
+    state.groupMenu = null;
+    state.groupSharePath = null;
+    state.groupShareFor = null;
+    state.groupPreview = null;
+    state.groupConfirmHigh = false;
+    state.groupBusy = false;
+    state.groupLoading = false;
+    state.groupPollSig = "";
+    state.cityRestaurants = null;
+    state.browseMenu = null;
+    state.browseLoading = false;
+    state.browseBusy = false;
+    state.browseError = "";
+    const gb = $("groupModalBody");
+    if (gb) gb.innerHTML = "";
+    const bb = $("browseModalBody");
+    if (bb) bb.innerHTML = "";
+  }
+
+  function updateGroupInList(group) {
+    if (!group || !group.id) return;
+    const idx = (state.groups || []).findIndex((g) => g.id === group.id);
+    if (idx >= 0) state.groups[idx] = group;
+    else state.groups = [group, ...(state.groups || [])];
+  }
+
+  function adoptGroup(group) {
+    state.group = group;
+    state.groupPollSig = groupSignature(group);
+    updateGroupInList(group);
+  }
+
+  function groupSignature(g) {
+    if (!g) return "";
+    return JSON.stringify({
+      status: g.status,
+      total: g.total,
+      item_count: g.item_count,
+      eta: g.eta,
+      expires_at: g.expires_at,
+      order_id: g.order ? g.order.order_id : null,
+      order_status: g.order ? g.order.status : null,
+      participants: (g.participants || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        is_host: p.is_host,
+        subtotal: p.subtotal,
+        item_count: p.item_count,
+        items: (p.items || []).map((i) => [i.dish_id, i.qty]),
+      })),
+    });
+  }
+
+  function groupBasketSig(g) {
+    if (!g) return "";
+    return JSON.stringify({
+      total: g.total,
+      participants: (g.participants || []).map((p) => ({
+        id: p.id,
+        name: p.name,
+        items: (p.items || []).map((i) => [i.dish_id, i.qty]),
+      })),
+    });
+  }
+
+  function groupListTotal(g) {
+    if (g && g.status === "placed" && g.order) return Number(g.order.total) || 0;
+    return Number(g.total) || 0;
+  }
+
+  function groupStatusClass(status) {
+    return status === "open" ? "is-live" : status === "placed" ? "is-ok" : "is-dead";
+  }
+
+  function groupStatusText(status) {
+    return status === "open" ? "Open" : status === "placed" ? "Placed" : status === "cancelled" ? "Cancelled" : "Expired";
+  }
+
+  function formatSpan(ms) {
+    const mins = Math.max(0, Math.ceil(ms / 60000));
+    if (mins < 60) return `${mins}m`;
+    const hours = Math.floor(mins / 60);
+    const rem = mins % 60;
+    if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+    return rem ? `${hours}h ${rem}m` : `${hours}h`;
+  }
+
+  function tickGroupClocks() {
+    const gp = state.groupPreview;
+    const ttl = $("groupPreviewTtl");
+    if (gp && ttl) {
+      const msLeft = gp.expires_at - Date.now();
+      if (msLeft <= 0) {
+        ttl.textContent = "expired \u2014 preview again";
+        ttl.style.color = "var(--chili)";
+        const btn = document.querySelector('#groupModal [data-action="group-place"]');
+        if (btn) btn.disabled = true;
+      } else {
+        const totalSec = Math.ceil(msLeft / 1000);
+        ttl.textContent = `expires in ${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, "0")}`;
+        ttl.style.color = "";
+      }
+    }
+    const g = state.group;
+    if (g && g.status === "open") {
+      const ms = new Date(g.expires_at).getTime() - Date.now();
+      const label = !Number.isFinite(ms) ? "" : ms <= 0 ? "closing\u2026" : `closes in ${formatSpan(ms)}`;
+      document.querySelectorAll("[data-group-ttl]").forEach((el) => {
+        el.textContent = label;
+      });
+    }
+  }
+
+  function stopGroupPolling() {
+    if (state.groupPoll) {
+      clearInterval(state.groupPoll);
+      state.groupPoll = null;
+    }
+  }
+
+  function startGroupPolling(groupId) {
+    stopGroupPolling();
+    if (!groupId) return;
+    state.groupPollSig = groupSignature(state.group && state.group.id === groupId ? state.group : null);
+    state.groupPoll = setInterval(async () => {
+      if (!state.token || !state.group || state.group.id !== groupId) return;
+      const modal = $("groupModal");
+      if (!modal || modal.hidden) return;
+      if (state.groupBusy) return;
+      let res;
+      try {
+        res = await api(`/api/groups/${encodeURIComponent(groupId)}`, { quiet401: true });
+      } catch {
+        return;
+      }
+      const next = res && res.group;
+      if (!next || !state.group || state.group.id !== groupId) return;
+      const sig = groupSignature(next);
+      const changed = sig !== state.groupPollSig;
+      const basketChanged = next.status === "open" && groupBasketSig(next) !== groupBasketSig(state.group);
+      const hadPreview = Boolean(state.groupPreview && state.groupPreview.group_id === groupId);
+      state.groupPollSig = sig;
+      if (!changed && next.status === "open") return;
+      state.group = next;
+      updateGroupInList(next);
+      if (basketChanged) {
+        state.groupPreview = null;
+        state.groupConfirmHigh = false;
+        if (hadPreview) toast("The group basket changed \u2014 preview again before placing.", true);
+      }
+      if (next.status === "open") {
+        await loadGroupMenu(groupId, { silent: true });
+        if (!state.group || state.group.id !== groupId || state.group.status !== "open") return;
+      } else {
+        state.groupMenu = null;
+        state.groupPreview = null;
+        state.groupConfirmHigh = false;
+        stopGroupPolling();
+      }
+      const modalNow = $("groupModal");
+      if (modalNow && !modalNow.hidden) renderGroupModal();
+      renderDiscover();
+      if (next.status === "placed" && next.order) {
+        if (next.is_host) {
+          if (!state.activeOrder || state.activeOrder.order_id !== next.order.order_id) {
+            onOrderPlaced(next.order);
+            toast(`Group order placed! ${shortId(next.order.order_id, 14)} \u2014 tracking live in the rail.`);
+          }
+        } else {
+          toast(`The host placed the group order! ${shortId(next.order.order_id, 14)}.`);
+        }
+        refreshOrders();
+      }
+    }, 4000);
+  }
+
+  async function refreshGroups() {
+    try {
+      const res = await api("/api/groups?limit=8");
+      state.groups = res.groups || [];
+    } catch {
+      /* non-critical */
+    }
+    renderDiscover();
+  }
+
+  async function loadCityRestaurants(force = false) {
+    const u = state.user;
+    if (!u) return null;
+    if (!force && state.cityRestaurants && state.cityRestaurants.city === u.city) return state.cityRestaurants;
+    const res = await api("/api/city/restaurants");
+    state.cityRestaurants = res;
+    return res;
+  }
+
+  function renderDiscover() {
+    const zone = $("discoverZone");
+    if (!zone || !state.user) return;
+    const u = state.user;
+    const open = (state.groups || []).filter((g) => g && g.status === "open").slice(0, 2);
+    const parts = [];
+    parts.push('<section class="rail-card discover-card" aria-label="Discover">');
+    parts.push('<div class="rail-head"><div><p class="rail-kicker">Discover</p><h2 class="rail-title">Eat together or browse</h2></div></div>');
+    parts.push('<div class="discover-actions">');
+    parts.push(`<button type="button" class="btn btn-quiet btn-small" data-action="browse-restaurants">All open in ${esc(u.city)}</button>`);
+    parts.push('<button type="button" class="btn btn-marigold btn-small" data-action="open-groups">Group order</button>');
+    parts.push("</div>");
+    if (open.length) {
+      parts.push('<div class="discover-groups">');
+      for (const g of open) {
+        const pcount = (g.participants || []).length;
+        const name = g.restaurant && g.restaurant.name ? g.restaurant.name : "Group order";
+        parts.push(`<button type="button" class="order-row" data-action="open-group" data-group="${esc(g.id)}">
+          <span class="order-row-main">
+            <span class="order-row-name">${esc(name)}</span>
+            <span class="order-row-meta">${g.is_host ? "You\u2019re hosting" : "Joined"} \u00b7 ${pcount} ${pcount === 1 ? "person" : "people"} \u00b7 ${inr(g.total)}</span>
+          </span>
+          <span class="order-row-right"><span class="status-pill is-live">open</span></span>
+        </button>`);
+      }
+      parts.push("</div>");
+    } else {
+      parts.push('<p class="discover-hint">One link, everyone adds their own dishes, the host places one order. Each person is checked in code.</p>');
+    }
+    parts.push("</section>");
+    zone.innerHTML = parts.join("");
+  }
+
+  // --- Invite links (/g/<token>) -------------------------------------------
+
+  function currentInviteToken() {
+    const m = /^\/g\/([a-fA-F0-9]{32,128})\/?$/.exec(window.location.pathname || "");
+    return m ? m[1] : null;
+  }
+
+  function clearInviteUrl() {
+    if (/^\/g\//.test(window.location.pathname || "")) {
+      try {
+        window.history.replaceState(null, "", "/");
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  function showInviteBanner(text) {
+    const el = $("inviteBanner");
+    if (!el) return;
+    el.textContent = text || "";
+    el.hidden = !text;
+  }
+
+  function showLandingWithInvitePrompt() {
+    showLanding();
+    if (state.groupInvite) {
+      setAuthTab("login");
+      openModal("authModal");
+    }
+  }
+
+  function setInviteLandingState() {
+    showInviteBanner(
+      state.groupInvite
+        ? "You\u2019ve been invited to a group order. Sign in or use the demo diner to join and add your dishes."
+        : ""
+    );
+  }
+
+  async function attachPendingInvite() {
+    const token = state.groupInvite;
+    if (!token || !state.token) return false;
+    state.groupInvite = null;
+    try {
+      const res = await api("/api/groups/join", { method: "POST", body: { token } });
+      clearInviteUrl();
+      showInviteBanner("");
+      state.groupSharePath = null;
+      state.groupShareFor = null;
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      state.groupMenu = null;
+      state.groupLoading = false;
+      adoptGroup(res.group);
+      await Promise.all([loadGroupMenu(res.group.id, { silent: true }), refreshGroups()]);
+      state.groupPollSig = groupSignature(state.group);
+      renderGroupModal();
+      renderDiscover();
+      startGroupPolling(res.group.id);
+      openModal("groupModal");
+      toast(`You joined ${res.group.host.name}\u2019s group order at ${res.group.restaurant.name}. Add your dishes!`);
+      return true;
+    } catch (err) {
+      clearInviteUrl();
+      showInviteBanner("");
+      toast(err.message || "That group invite couldn\u2019t be joined.", true);
+      return false;
+    }
+  }
+
+  // --- Group modal -----------------------------------------------------------
+
+  function myGroupItems(group) {
+    const me = ((group && group.participants) || []).find((p) => p.is_you);
+    return (me && me.items) || [];
+  }
+
+  function myQty(group, dishId) {
+    const item = myGroupItems(group).find((i) => i.dish_id === dishId);
+    return item ? Number(item.qty) || 0 : 0;
+  }
+
+  function groupHomeHtml() {
+    const u = state.user;
+    const groups = state.groups || [];
+    const city = state.cityRestaurants;
+    const parts = [];
+    parts.push('<p class="modal-kicker">Group order</p>');
+    parts.push('<h2 class="modal-title" id="groupTitle">Order together, pay once</h2>');
+    parts.push(`<p class="modal-sub">Pick one open kitchen in ${esc(u.city)} and share a link. Friends sign in, add dishes checked against <em>their</em> diet and allergens, and you preview and place one combined order inside your ${inr(u.budget)} budget.</p>`);
+
+    parts.push('<section class="group-section"><h3>Your group orders</h3>');
+    if (!groups.length) {
+      parts.push('<p class="group-section-note flush">None yet \u2014 start one below. Open groups you host or joined appear here and in the rail.</p>');
+    } else {
+      parts.push('<div class="group-list">');
+      for (const g of groups) {
+        const pcount = (g.participants || []).length;
+        const name = g.restaurant && g.restaurant.name ? g.restaurant.name : "Group order";
+        parts.push(`<button type="button" class="order-row" data-action="group-open" data-group="${esc(g.id)}">
+          <span class="order-row-main">
+            <span class="order-row-name">${esc(name)}</span>
+            <span class="order-row-meta">${g.is_host ? "Hosting" : "Joined"} \u00b7 ${pcount} ${pcount === 1 ? "person" : "people"} \u00b7 ${inr(groupListTotal(g))} \u00b7 ${esc(shortId(g.id, 12))}</span>
+          </span>
+          <span class="order-row-right"><span class="status-pill ${groupStatusClass(g.status)}">${esc(groupStatusText(g.status))}</span></span>
+        </button>`);
+      }
+      parts.push("</div>");
+    }
+    parts.push("</section>");
+
+    parts.push('<section class="group-section"><h3>Start a group order</h3>');
+    if (!city) {
+      parts.push('<p class="group-section-note flush">Loading open restaurants in your city\u2026</p>');
+    } else if (!(city.restaurants || []).length) {
+      parts.push('<p class="group-section-note flush">No open restaurants in your city right now. Try again later.</p>');
+    } else {
+      parts.push(`<p class="group-section-note">All ${Number(city.count) || city.restaurants.length} open restaurants in ${esc(u.city)} are listed \u2014 friends can join from any city. Each person\u2019s dish is checked against their own profile, and the total must stay within your ${inr(u.budget)} budget.</p>`);
+      parts.push('<div class="group-create">');
+      parts.push(`<label class="field" for="groupRestaurantSelect"><span>Restaurant in ${esc(u.city)}</span><select id="groupRestaurantSelect">`);
+      for (const r of city.restaurants) {
+        parts.push(`<option value="${esc(r.id)}">${esc(r.name)} \u00b7 ${esc(r.cuisine)} \u00b7 \u2605 ${Number(r.rating) || 0}</option>`);
+      }
+      parts.push("</select></label>");
+      parts.push('<button class="btn btn-marigold" type="button" data-action="group-create" id="btnCreateGroup">Create group &amp; get link</button>');
+      parts.push("</div>");
+    }
+    parts.push("</section>");
+    return parts.join("");
+  }
+
+  function groupPreviewHtml(group, rest, preview) {
+    const expired = Date.now() > preview.expires_at;
+    const hv = Boolean(preview.high_value);
+    const mins = Math.max(1, Math.round((Number(preview.confirmation_expires_in_seconds) || 300) / 60));
+    const parts = [];
+    parts.push('<div class="group-preview" aria-label="Group order preview">');
+    parts.push(`<div class="preview-top"><span class="preview-id" title="${esc(preview.confirmation_id)}">id ${esc(shortId(preview.confirmation_id, 16))}</span><span class="preview-ttl" id="groupPreviewTtl">\u2014</span></div>`);
+    if (hv) {
+      parts.push('<p class="preview-note is-warn"><strong>Above \u20B92,000.</strong> High-value orders need a second, explicit confirmation before they can be placed.</p>');
+      parts.push(`<label class="hv-check"><input type="checkbox" id="groupHvCheck" ${state.groupConfirmHigh ? "checked" : ""}><span>I understand this order is ${inr(preview.total)} and I confirm it.</span></label>`);
+    }
+    parts.push(`<p class="preview-note">${esc(rest.name || "")} \u00b7 ETA ${Number(preview.eta) || 0} min \u00b7 total <strong>${inr(preview.total)}</strong>. Single-use confirmation id, valid for ${mins} minutes. If anyone changes the basket, preview again.</p>`);
+    parts.push('<div class="preview-actions">');
+    parts.push(`<button type="button" class="btn btn-marigold btn-small" data-action="group-place" ${expired || (hv && !state.groupConfirmHigh) ? "disabled" : ""}>Place group order \u2014 ${inr(preview.total)}</button>`);
+    parts.push('<button type="button" class="btn btn-quiet btn-small" data-action="group-discard-preview">Discard preview</button>');
+    parts.push("</div></div>");
+    return parts.join("");
+  }
+
+  function groupViewHtml(group) {
+    const isHost = Boolean(group.is_host);
+    const status = group.status;
+    const rest = group.restaurant || {};
+    const people = group.participants || [];
+    const hostName = group.host && group.host.name ? group.host.name : "Guest";
+    const preview = state.groupPreview && state.groupPreview.group_id === group.id ? state.groupPreview : null;
+    const parts = [];
+
+    parts.push('<p class="modal-kicker">Group order</p>');
+    parts.push(`<h2 class="modal-title" id="groupTitle">${esc(rest.name || "Group order")}</h2>`);
+    parts.push('<div class="group-status-row">');
+    parts.push(`<span class="status-pill ${groupStatusClass(status)}">${esc(groupStatusText(status))}</span>`);
+    if (status === "open") parts.push('<span class="group-ttl" data-group-ttl>\u2014</span>');
+    parts.push(`<span class="group-ttl">${esc(rest.cuisine || "")}${rest.city ? ` \u00b7 ${esc(rest.city)}` : ""} \u00b7 host ${esc(hostName)}${isHost ? " (you)" : ""}</span>`);
+    parts.push("</div>");
+
+    if (status === "placed") {
+      const ord = group.order;
+      parts.push(`<div class="group-banner is-ok"><b>Order placed.</b> ${ord ? `${esc(ord.order_id)} \u00b7 ${esc(plainStatus(ord.status))} \u00b7 ${inr(ord.total)}` : "The host placed this group order."}${isHost ? "" : " The host can track and cancel it."}</div>`);
+      if (isHost && ord) {
+        parts.push('<div class="group-actions"><button type="button" class="btn btn-marigold btn-small" data-action="group-track" data-order="' + esc(ord.order_id) + '">Track order</button></div>');
+      }
+      if (ord && ord.items && ord.items.length) {
+        parts.push('<section class="group-section"><h3>What was ordered</h3><div class="group-basket">');
+        parts.push(`<div class="basket-person"><ul>${ord.items.map((i) => `<li class="basket-line"><span><span class="qty">${Number(i.qty) || 0}\u00d7</span>${esc(i.name)}</span><span class="amt">${inr((Number(i.qty) || 0) * (Number(i.price) || 0))}</span></li>`).join("")}</ul></div>`);
+        parts.push("</div></section>");
+      }
+    } else if (status === "cancelled") {
+      parts.push('<div class="group-banner is-dead"><b>Cancelled.</b> The host cancelled this group order. Nothing was placed.</div>');
+    } else if (status === "expired") {
+      parts.push('<div class="group-banner is-dead"><b>Expired.</b> This group order closed without being placed. Ask the host to start a new one.</div>');
+    }
+
+    if (status === "open") {
+      // Host: invite link
+      if (isHost) {
+        parts.push('<section class="group-section"><h3>Invite friends</h3>');
+        const sharePath = state.groupShareFor === group.id ? state.groupSharePath : null;
+        if (sharePath) {
+          const full = window.location.origin + sharePath;
+          parts.push('<p class="group-section-note">Anyone with this link can sign in and add their dishes while the group is open. For safety it is shown only now \u2014 regenerate it if you lose it.</p>');
+          parts.push(`<div class="share-row"><input class="share-link" id="groupShareLink" type="text" readonly value="${esc(full)}" aria-label="Group invite link"><button type="button" class="btn btn-marigold btn-small" data-action="group-copy-link">Copy link</button><button type="button" class="btn btn-quiet btn-small" data-action="group-new-link">New link</button></div>`);
+        } else {
+          parts.push('<p class="group-section-note">For safety the invite link is only shown right after you create or renew it. Create a link to share with friends \u2014 any older link stops working.</p>');
+          parts.push('<div class="share-row"><button type="button" class="btn btn-marigold btn-small" data-action="group-new-link">Create invite link</button></div>');
+        }
+        parts.push('<div class="group-people">');
+        people.forEach((p) => {
+          const tags = [];
+          if (p.is_host) tags.push("host");
+          if (p.is_you) tags.push("you");
+          if (p.item_count) tags.push(`${p.item_count} item${p.item_count === 1 ? "" : "s"}`);
+          parts.push(`<span class="person-chip ${p.is_you ? "is-you" : ""}"><b>${esc(p.name)}</b>${tags.length ? `<span class="person-tag">${esc(tags.join(" \u00b7 "))}</span>` : ""}</span>`);
+        });
+        parts.push("</div>");
+        parts.push(`<p class="group-section-note" style="margin:0.5rem 0 0">${people.length} of 12 joined. Only first names are shown.</p>`);
+        parts.push("</section>");
+      }
+
+      // Group basket summary
+      parts.push('<section class="group-section"><h3>Group basket</h3>');
+      const basketPeople = people.filter((p) => (p.items || []).length);
+      if (!basketPeople.length) {
+        parts.push('<p class="group-section-note flush">No dishes yet. Add yours from the menu below \u2014 everyone builds their own part of the order.</p>');
+      } else {
+        parts.push('<div class="group-basket">');
+        for (const p of basketPeople) {
+          parts.push(`<div class="basket-person"><div class="basket-person-name"><span>${esc(p.name)}${p.is_host ? " \u00b7 host" : ""}</span><span>${inr(p.subtotal)}</span></div><ul>`);
+          p.items.forEach((it) => {
+            parts.push(`<li class="basket-line"><span><span class="qty">${Number(it.qty) || 0}\u00d7</span>${esc(it.name)}</span><span class="amt">${inr(it.line_total)}</span></li>`);
+          });
+          parts.push("</ul></div>");
+        }
+        parts.push("</div>");
+        const budget = Math.max(1, Number(group.budget) || 1);
+        const ratio = (Number(group.total) || 0) / budget;
+        const pct = Math.min(100, Math.max(2, Math.round(ratio * 100)));
+        const fillClass = ratio > 1 ? "is-over" : ratio > 0.75 ? "is-warn" : "";
+        const left = Number(group.budget || 0) - Number(group.total || 0);
+        parts.push(`<div class="budget"><div class="budget-bar" role="img" aria-label="${pct}% of host budget used"><div class="budget-fill ${fillClass}" style="width:${pct}%"></div></div><div class="budget-meta"><span><b>${inr(group.total)}</b> of ${inr(group.budget)} host budget</span><span>${left >= 0 ? `<b>${inr(left)}</b> left` : `<b>${inr(-left)}</b> over`}</span></div></div>`);
+        const delivery = isHost
+          ? `Delivery to ${esc(state.user.address || state.user.city)}`
+          : `Delivery goes to the host in ${esc(rest.city || state.user.city)}`;
+        if (group.eta != null) parts.push(`<p class="group-section-note" style="margin:0.5rem 0 0">Estimated delivery in about ${Number(group.eta) || 0} min once placed. ${delivery}.</p>`);
+        else parts.push(`<p class="group-section-note" style="margin:0.5rem 0 0">${delivery}.</p>`);
+      }
+
+      if (!isHost) {
+        parts.push(`<p class="group-section-note" style="margin:0.55rem 0 0">Only ${esc(hostName)} (the host) can preview and place the order. Add or change your own dishes and the host takes it from there.</p>`);
+      } else {
+        parts.push('<div class="group-actions">');
+        if (!preview && basketPeople.length) parts.push('<button type="button" class="btn btn-marigold btn-small" data-action="group-preview">Preview group order</button>');
+        parts.push('<button type="button" class="btn btn-quiet btn-small" data-action="group-cancel">Cancel group</button>');
+        parts.push("</div>");
+        if (preview) parts.push(groupPreviewHtml(group, rest, preview));
+        else if (!basketPeople.length) parts.push('<p class="group-section-note flush" style="margin-top:0.55rem">Add at least one dish, then preview the combined order.</p>');
+      }
+      parts.push("</section>");
+
+      // Menu for this participant
+      const you = group.you || { subtotal: 0, item_count: 0 };
+      parts.push('<section class="group-section">');
+      parts.push(`<div class="group-menu-head"><h3>Add your dishes</h3><span class="menu-blocked-tag">${Number(you.item_count) || 0} yours \u00b7 ${inr(you.subtotal)}</span></div>`);
+      parts.push(`<p class="group-section-note">Dishes are checked against your ${esc(state.user.diet)} diet${state.user.allergens && state.user.allergens.length ? ` and no ${esc(state.user.allergens.join(", "))}` : ""}; the group total must stay within the host\u2019s ${inr(group.budget)} budget. Blocked dishes say why.</p>`);
+      if (!state.groupMenu) {
+        parts.push('<p class="group-loading flush">Menu unavailable right now \u2014 reopen the group order to try again.</p>');
+      } else {
+        const dishes = state.groupMenu.dishes || [];
+        const available = dishes.filter((d) => d.allowed || myQty(group, d.id) > 0);
+        const blocked = dishes.filter((d) => !d.allowed && myQty(group, d.id) === 0);
+        const ordered = [...available, ...blocked];
+        parts.push('<ul class="menu-list">');
+        for (const d of ordered) {
+          const qty = myQty(group, d.id);
+          const side = [`<span class="menu-price">${inr(d.price)}</span>`];
+          if (qty > 0) {
+            const canAdd = Boolean(d.allowed) && qty < 20;
+            side.push(`<span class="stepper" role="group" aria-label="Your quantity for ${esc(d.name)}"><button type="button" data-action="group-qty" data-dish="${esc(d.id)}" data-qty="${qty - 1}" aria-label="${qty > 1 ? "One less" : "Remove"} ${esc(d.name)}">\u2212</button><span>${qty}</span><button type="button" data-action="group-qty" data-dish="${esc(d.id)}" data-qty="${qty + 1}" aria-label="One more ${esc(d.name)}" ${canAdd ? "" : "disabled"}>+</button></span>`);
+          } else if (d.allowed) {
+            side.push(`<button type="button" class="btn btn-marigold btn-small" data-action="group-qty" data-dish="${esc(d.id)}" data-qty="1">Add</button>`);
+          } else {
+            side.push('<span class="menu-blocked-tag">Blocked</span>');
+          }
+          const reason = !d.allowed && d.reason ? `<div class="menu-reason">${esc(d.reason)}</div>` : "";
+          const allergen = d.allergens && d.allergens.length ? `<span class="menu-blocked-tag">has ${esc(d.allergens.join(", "))}</span>` : "";
+          parts.push(`<li class="menu-row ${d.allowed ? "" : "is-blocked"}">
+            <div class="menu-main">
+              <div class="menu-name"><span class="veg-dot ${d.veg_type === "nonveg" ? "is-nonveg" : d.veg_type === "egg" ? "is-egg" : "is-veg"}" aria-hidden="true"></span>${esc(d.name)}${allergen}</div>
+              <div class="menu-meta">${inr(d.price)} \u00b7 \u2605 ${Number(d.rating) || 0}${d.spice_level ? ` \u00b7 spice ${Number(d.spice_level)}/3` : ""}</div>
+              ${reason}
+            </div>
+            <div class="menu-side">${side.join("")}</div>
+          </li>`);
+        }
+        parts.push("</ul>");
+      }
+      parts.push("</section>");
+    }
+
+    parts.push('<div class="group-foot">');
+    parts.push('<button type="button" class="btn btn-quiet btn-small" data-action="group-home">All group orders</button>');
+    parts.push('<button type="button" class="btn btn-quiet btn-small" data-action="group-close">Close</button>');
+    parts.push("</div>");
+    return parts.join("");
+  }
+
+  function renderGroupModal() {
+    const body = $("groupModalBody");
+    if (!body || !state.user) return;
+    if (state.groupLoading && !state.group) {
+      body.innerHTML = '<p class="modal-kicker">Group order</p><h2 class="modal-title" id="groupTitle">Group order</h2><p class="group-loading">Loading\u2026</p>';
+      return;
+    }
+    body.innerHTML = state.group ? groupViewHtml(state.group) : groupHomeHtml();
+    tickGroupClocks();
+  }
+
+  async function loadGroupMenu(groupId, { silent = false } = {}) {
+    try {
+      const menu = await api(`/api/groups/${encodeURIComponent(groupId)}/menu`);
+      if (state.group && state.group.id === groupId) state.groupMenu = menu;
+      return menu;
+    } catch (err) {
+      if (state.group && state.group.id === groupId) state.groupMenu = null;
+      if (!silent) toast(err.message || "Couldn\u2019t load the group menu.", true);
+      return null;
+    }
+  }
+
+  function maybeStartGroupPolling() {
+    const modal = $("groupModal");
+    if (state.group && state.group.status === "open" && modal && !modal.hidden) startGroupPolling(state.group.id);
+    else stopGroupPolling();
+  }
+
+  async function reloadCurrentGroup({ silent = false } = {}) {
+    const g = state.group;
+    if (!g) return;
+    try {
+      const res = await api(`/api/groups/${encodeURIComponent(g.id)}`);
+      adoptGroup(res.group);
+      if (res.group.status === "open") {
+        await loadGroupMenu(res.group.id, { silent: true });
+        maybeStartGroupPolling();
+      } else {
+        state.groupMenu = null;
+        state.groupPreview = null;
+        state.groupConfirmHigh = false;
+        stopGroupPolling();
+      }
+      const modal = $("groupModal");
+      if (modal && !modal.hidden) renderGroupModal();
+      renderDiscover();
+    } catch (err) {
+      if (!silent) toast(err.message || "Couldn\u2019t refresh the group order.", true);
+    }
+  }
+
+  async function openGroupHome() {
+    stopGroupPolling();
+    state.group = null;
+    state.groupMenu = null;
+    state.groupPreview = null;
+    state.groupConfirmHigh = false;
+    state.groupSharePath = null;
+    state.groupShareFor = null;
+    state.groupBusy = false;
+    state.groupLoading = true;
+    renderGroupModal();
+    openModal("groupModal");
+    try {
+      await Promise.all([refreshGroups(), loadCityRestaurants().catch(() => null)]);
+    } catch {
+      /* handled by loading state */
+    }
+    state.groupLoading = false;
+    if (!state.group) {
+      renderGroupModal();
+      renderDiscover();
+    }
+  }
+
+  async function openGroupById(groupId) {
+    if (!groupId) return;
+    stopGroupPolling();
+    state.group = null;
+    state.groupMenu = null;
+    state.groupPreview = null;
+    state.groupConfirmHigh = false;
+    state.groupSharePath = null;
+    state.groupShareFor = null;
+    state.groupBusy = false;
+    state.groupLoading = true;
+    renderGroupModal();
+    openModal("groupModal");
+    try {
+      const res = await api(`/api/groups/${encodeURIComponent(groupId)}`);
+      state.groupLoading = false;
+      state.groupSharePath = null;
+      state.groupShareFor = null;
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      state.groupMenu = null;
+      adoptGroup(res.group);
+      if (res.group.status === "open") await loadGroupMenu(res.group.id, { silent: true });
+      renderGroupModal();
+      renderDiscover();
+      maybeStartGroupPolling();
+    } catch (err) {
+      state.groupLoading = false;
+      toast(err.message || "Couldn\u2019t open that group order.", true);
+      await openGroupHome();
+    }
+  }
+
+  async function createGroupFromPicker() {
+    if (state.groupBusy) return;
+    const sel = $("groupRestaurantSelect");
+    const restaurantId = sel ? String(sel.value || "") : "";
+    if (!restaurantId) {
+      toast("Pick a restaurant first.", true);
+      return;
+    }
+    state.groupBusy = true;
+    const btn = $("btnCreateGroup");
+    if (btn) btn.disabled = true;
+    try {
+      const res = await api("/api/groups", { method: "POST", body: { restaurant_id: restaurantId } });
+      state.groupLoading = false;
+      state.groupMenu = null;
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      state.groupSharePath = res.share_path;
+      state.groupShareFor = res.group.id;
+      adoptGroup(res.group);
+      await Promise.all([loadGroupMenu(res.group.id, { silent: true }), refreshGroups()]);
+      state.groupPollSig = groupSignature(state.group);
+      renderGroupModal();
+      renderDiscover();
+      startGroupPolling(res.group.id);
+      toast("Group order started \u2014 copy the invite link for your friends.");
+    } catch (err) {
+      toast(err.message || "Couldn\u2019t create the group order.", true);
+    } finally {
+      state.groupBusy = false;
+      const again = $("btnCreateGroup");
+      if (again) again.disabled = false;
+    }
+  }
+
+  async function setGroupQty(dishId, qty) {
+    const g = state.group;
+    if (!g || g.status !== "open" || state.groupBusy) return;
+    if (!Number.isInteger(qty) || qty < 0 || qty > 20) return;
+    state.groupBusy = true;
+    try {
+      const res = await api(`/api/groups/${encodeURIComponent(g.id)}/items`, {
+        method: "POST",
+        body: { dish_id: dishId, quantity: qty },
+      });
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      adoptGroup(res.group);
+      await loadGroupMenu(g.id, { silent: true });
+      renderGroupModal();
+      renderDiscover();
+    } catch (err) {
+      toast(err.message || "Couldn\u2019t update the group basket.", true);
+      await reloadCurrentGroup({ silent: true });
+    } finally {
+      state.groupBusy = false;
+    }
+  }
+
+  async function previewGroup() {
+    const g = state.group;
+    if (!g || g.status !== "open" || state.groupBusy) return;
+    state.groupBusy = true;
+    try {
+      const res = await api(`/api/groups/${encodeURIComponent(g.id)}/preview`, { method: "POST", body: {} });
+      const ttl = Number(res.confirmation_expires_in_seconds) || 300;
+      state.groupPreview = {
+        group_id: g.id,
+        confirmation_id: res.confirmation_id,
+        total: Number(res.total) || 0,
+        eta: Number(res.eta) || 0,
+        high_value: Boolean(res.high_value),
+        confirmation_expires_in_seconds: ttl,
+        expires_at: Date.now() + ttl * 1000,
+      };
+      state.groupConfirmHigh = false;
+      adoptGroup(res);
+      renderGroupModal();
+      toast("Preview ready \u2014 confirm below to place the group order.");
+    } catch (err) {
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      toast(err.message || "Couldn\u2019t preview the group order.", true);
+      renderGroupModal();
+    } finally {
+      state.groupBusy = false;
+    }
+  }
+
+  async function placeGroup() {
+    const g = state.group;
+    const p = state.groupPreview;
+    if (!g || !p || g.id !== p.group_id || state.groupBusy) return;
+    if (Date.now() > p.expires_at) {
+      toast("That preview expired \u2014 preview the group order again.", true);
+      renderGroupModal();
+      return;
+    }
+    let confirmHigh = false;
+    if (p.high_value) {
+      const box = $("groupHvCheck");
+      confirmHigh = Boolean(box && box.checked);
+      if (!confirmHigh) {
+        toast("Tick the box to confirm a group order above \u20B92,000.", true);
+        return;
+      }
+    }
+    state.groupBusy = true;
+    const btn = document.querySelector('#groupModal [data-action="group-place"]');
+    if (btn) btn.disabled = true;
+    try {
+      const order = await api(`/api/groups/${encodeURIComponent(g.id)}/place`, {
+        method: "POST",
+        body: { confirmation_id: p.confirmation_id, confirm_high_value: confirmHigh },
+      });
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      onOrderPlaced(order);
+      toast(`Group order placed! ${shortId(order.order_id, 14)} \u2014 tracking live in the rail.`);
+      await reloadCurrentGroup({ silent: true });
+      await refreshGroups();
+    } catch (err) {
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      toast(err.message || "Couldn\u2019t place the group order.", true);
+      await reloadCurrentGroup({ silent: true });
+    } finally {
+      state.groupBusy = false;
+    }
+  }
+
+  async function cancelCurrentGroup() {
+    const g = state.group;
+    if (!g || state.groupBusy) return;
+    state.groupBusy = true;
+    try {
+      const res = await api(`/api/groups/${encodeURIComponent(g.id)}/cancel`, { method: "POST", body: {} });
+      adoptGroup(res.group);
+      state.groupMenu = null;
+      state.groupPreview = null;
+      state.groupConfirmHigh = false;
+      stopGroupPolling();
+      renderGroupModal();
+      await refreshGroups();
+      toast("Group order cancelled.");
+    } catch (err) {
+      toast(err.message || "Couldn\u2019t cancel the group order.", true);
+    } finally {
+      state.groupBusy = false;
+    }
+  }
+
+  async function newInviteLink() {
+    const g = state.group;
+    if (!g || g.status !== "open" || state.groupBusy) return;
+    state.groupBusy = true;
+    try {
+      const res = await api(`/api/groups/${encodeURIComponent(g.id)}/invite`, { method: "POST", body: {} });
+      state.groupSharePath = res.share_path;
+      state.groupShareFor = g.id;
+      renderGroupModal();
+      toast("New invite link ready \u2014 the old link no longer works.");
+    } catch (err) {
+      toast(err.message || "Couldn\u2019t create a new invite link.", true);
+    } finally {
+      state.groupBusy = false;
+    }
+  }
+
+  function copyInviteLink() {
+    const g = state.group;
+    if (!g || state.groupShareFor !== g.id || !state.groupSharePath) return;
+    copyText(window.location.origin + state.groupSharePath, "Invite link copied.");
+  }
+
+  function trackGroupOrder(orderId) {
+    if (!orderId) return;
+    closeModal($("groupModal"));
+    closeModal($("browseModal"));
+    setTab("order");
+    trackOrder(orderId);
+  }
+
+  // --- Browse all open restaurants in the user's city -------------------------
+
+  function menuDishRowHtml(d) {
+    return `<div class="menu-name"><span class="veg-dot ${d.veg_type === "nonveg" ? "is-nonveg" : d.veg_type === "egg" ? "is-egg" : "is-veg"}" aria-hidden="true"></span>${esc(d.name)}</div>`;
+  }
+
+  function renderBrowseModal() {
+    const body = $("browseModalBody");
+    if (!body || !state.user) return;
+    const u = state.user;
+    const parts = [];
+    if (state.browseMenu) {
+      const menu = state.browseMenu;
+      const dishes = menu.dishes || [];
+      const allowed = dishes.filter((d) => d.allowed);
+      const cart = state.cart || { items: [], restaurant_id: null, restaurant_name: null };
+      const cartItems = cart.items || [];
+      const cartOther = cartItems.length > 0 && cart.restaurant_id !== menu.id;
+      parts.push('<button type="button" class="browse-back" data-action="browse-back">\u2190 All open restaurants in ' + esc(u.city) + '</button>');
+      parts.push('<p class="modal-kicker">Menu \u00b7 checked for you</p>');
+      parts.push(`<h2 class="modal-title" id="browseTitle">${esc(menu.name)}</h2>`);
+      parts.push(`<p class="modal-sub">${esc(menu.cuisine || "")} \u00b7 ${esc(menu.city || u.city)} \u00b7 \u2605 ${Number(menu.rating) || 0} \u00b7 ${esc(menu.open_hours || "Open now")} \u00b7 ${allowed.length} of ${dishes.length} dishes fit your ${esc(u.diet)} diet${u.allergens && u.allergens.length ? ` and avoid ${esc(u.allergens.join(", "))}` : ""}.</p>`);
+      if (!menu.is_open) {
+        parts.push('<div class="browse-cart-warn">This kitchen is closed right now, so nothing can be added.</div>');
+      } else if (cartOther) {
+        parts.push(`<div class="browse-cart-warn">Your cart already has items from <b>${esc(cart.restaurant_name || "another restaurant")}</b>. Order from one restaurant at a time \u2014 clear the cart in the rail to start an order here.</div>`);
+      }
+      parts.push('<ul class="menu-list">');
+      for (const d of dishes) {
+        const inCart = cartOther ? 0 : cartItems.filter((i) => i.dish_id === d.id).reduce((s, i) => s + (Number(i.qty) || 0), 0);
+        const canAdd = Boolean(d.allowed) && menu.is_open && !cartOther && inCart < 20;
+        const side = [];
+        if (d.allowed) {
+          side.push(`<button type="button" class="btn btn-marigold btn-small" data-action="browse-add" data-dish="${esc(d.id)}" ${canAdd ? "" : "disabled"}>Add</button>`);
+        } else {
+          side.push('<span class="menu-blocked-tag">Blocked</span>');
+        }
+        const reason = d.allowed ? "" : `<div class="menu-reason">${esc(d.reason || "Not available for your profile.")}</div>`;
+        const allergen = d.allergens && d.allergens.length ? `<span class="menu-blocked-tag">has ${esc(d.allergens.join(", "))}</span>` : "";
+        parts.push(`<li class="menu-row ${d.allowed ? "" : "is-blocked"}">
+          <div class="menu-main">
+            <div class="menu-name"><span class="veg-dot ${d.veg_type === "nonveg" ? "is-nonveg" : d.veg_type === "egg" ? "is-egg" : "is-veg"}" aria-hidden="true"></span>${esc(d.name)}${allergen}${inCart ? `<span class="menu-in-cart">${inCart} in cart</span>` : ""}</div>
+            <div class="menu-meta">${inr(d.price)} \u00b7 \u2605 ${Number(d.rating) || 0} \u00b7 ${Number(d.eta_minutes) || 0} min${d.spice_level ? ` \u00b7 spice ${Number(d.spice_level)}/3` : ""}</div>
+            ${reason}
+          </div>
+          <div class="menu-side"><span class="menu-price">${inr(d.price)}</span>${side.join("")}</div>
+        </li>`);
+      }
+      parts.push("</ul>");
+      parts.push('<div class="group-foot"><span class="preview-note" style="margin:0">Added dishes go to your normal cart in the rail. Guardrails still run at preview and checkout.</span><button type="button" class="btn btn-quiet btn-small" data-action="browse-close">Close</button></div>');
+    } else {
+      const count = state.cityRestaurants ? Number(state.cityRestaurants.count) || (state.cityRestaurants.restaurants || []).length : null;
+      parts.push('<p class="modal-kicker">Browse</p>');
+      parts.push(`<h2 class="modal-title" id="browseTitle">Every open kitchen in ${esc(u.city)}</h2>`);
+      parts.push(`<p class="modal-sub">${count != null ? `All ${count} open restaurants` : "Every open restaurant"} in ${esc(u.city)}, sorted by rating. Open a menu to see what fits your ${esc(u.diet)} diet${u.allergens && u.allergens.length ? ` and avoids ${esc(u.allergens.join(", "))}` : ""} \u2014 blocked dishes say why. Restaurants in other cities and closed kitchens are not shown.</p>`);
+      if (state.browseError) parts.push(`<div class="browse-cart-warn">${esc(state.browseError)}</div>`);
+      if (state.browseLoading && !state.cityRestaurants) {
+        parts.push('<p class="group-loading">Loading restaurants\u2026</p>');
+      } else if (state.cityRestaurants) {
+        const list = state.cityRestaurants.restaurants || [];
+        if (!list.length) parts.push('<p class="group-loading">No open restaurants in your city right now.</p>');
+        else {
+          parts.push('<div class="browse-list">');
+          for (const r of list) {
+            parts.push(`<button type="button" class="browse-row" data-action="browse-open" data-restaurant="${esc(r.id)}">
+              <span class="browse-row-main">
+                <span class="browse-row-name">${esc(r.name)}</span>
+                <span class="browse-row-meta">${esc(r.cuisine)} \u00b7 ${esc(r.open_hours || "Open now")} \u00b7 ${Number(r.menu_count) || 0} dishes</span>
+              </span>
+              <span class="browse-row-side"><span class="browse-rating">\u2605 ${Number(r.rating) || 0}</span></span>
+            </button>`);
+          }
+          parts.push("</div>");
+        }
+      }
+      parts.push('<div class="group-foot"><span class="preview-note" style="margin:0">Every dish is checked in code when you add it to your cart.</span><button type="button" class="btn btn-quiet btn-small" data-action="browse-close">Close</button></div>');
+    }
+    body.innerHTML = parts.join("");
+  }
+
+  async function openBrowse() {
+    state.browseMenu = null;
+    state.browseError = "";
+    state.browseLoading = true;
+    state.browseBusy = false;
+    renderBrowseModal();
+    openModal("browseModal");
+    try {
+      await loadCityRestaurants();
+    } catch (err) {
+      state.browseError = err.message || "Couldn\u2019t load restaurants.";
+    }
+    state.browseLoading = false;
+    if ($("browseModal") && !$("browseModal").hidden) renderBrowseModal();
+  }
+
+  async function openBrowseMenu(restaurantId) {
+    if (!restaurantId || state.browseBusy) return;
+    state.browseBusy = true;
+    try {
+      const menu = await api(`/api/restaurants/${encodeURIComponent(restaurantId)}/menu`);
+      state.browseMenu = menu;
+      state.browseError = "";
+      renderBrowseModal();
+    } catch (err) {
+      toast(err.message || "Couldn\u2019t load that menu.", true);
+    } finally {
+      state.browseBusy = false;
+    }
+  }
+
+  async function addFromBrowse(dishId) {
+    if (!dishId || state.browseBusy) return;
+    state.browseBusy = true;
+    try {
+      const cart = await api("/api/cart/items", { method: "POST", body: { dish_id: dishId, quantity: 1 } });
+      state.cart = cart;
+      state.pending = null;
+      renderTicket();
+      updateBadge();
+      renderBrowseModal();
+      toast("Added to your cart.");
+    } catch (err) {
+      toast(err.message || "Couldn\u2019t add that dish.", true);
+    } finally {
+      state.browseBusy = false;
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -1556,6 +2599,7 @@
     // Topbar
     $("openProfile").addEventListener("click", openProfile);
     $("btnMcp").addEventListener("click", openMcp);
+    $("btnGroup").addEventListener("click", openGroupHome);
 
     // Tabs (mobile)
     $("tabChat").addEventListener("click", () => setTab("chat"));
@@ -1608,6 +2652,76 @@
         cancelActiveOrder();
       } else if (action === "track-order" && orderId) {
         trackOrder(orderId);
+      } else if (action === "open-groups") {
+        openGroupHome();
+      } else if (action === "open-group") {
+        openGroupById(btn.dataset.group || "");
+      } else if (action === "browse-restaurants") {
+        openBrowse();
+      }
+    });
+
+    // Group order modal interactions (delegated — the body is re-rendered often)
+    const groupBody = $("groupModalBody");
+    groupBody.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-action]");
+      if (!btn || btn.disabled) return;
+      const action = btn.dataset.action;
+      if (action === "group-open") {
+        openGroupById(btn.dataset.group || "");
+      } else if (action === "group-home") {
+        openGroupHome();
+      } else if (action === "group-close") {
+        closeModal($("groupModal"));
+      } else if (action === "group-create") {
+        createGroupFromPicker();
+      } else if (action === "group-copy-link") {
+        copyInviteLink();
+      } else if (action === "group-new-link") {
+        newInviteLink();
+      } else if (action === "group-preview") {
+        previewGroup();
+      } else if (action === "group-place") {
+        placeGroup();
+      } else if (action === "group-discard-preview") {
+        state.groupPreview = null;
+        state.groupConfirmHigh = false;
+        renderGroupModal();
+      } else if (action === "group-cancel") {
+        cancelCurrentGroup();
+      } else if (action === "group-qty") {
+        const dishId = btn.dataset.dish || "";
+        const qty = Number(btn.dataset.qty);
+        if (dishId && Number.isInteger(qty)) setGroupQty(dishId, qty);
+      } else if (action === "group-track") {
+        trackGroupOrder(btn.dataset.order || "");
+      }
+    });
+    groupBody.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target && target.id === "groupHvCheck") {
+        state.groupConfirmHigh = Boolean(target.checked);
+        const placeBtn = document.querySelector('#groupModal [data-action="group-place"]');
+        if (placeBtn) placeBtn.disabled = !state.groupConfirmHigh;
+      }
+    });
+
+    // Browse-open-restaurants modal interactions (delegated)
+    const browseBody = $("browseModalBody");
+    browseBody.addEventListener("click", (event) => {
+      const btn = event.target.closest("[data-action]");
+      if (!btn || btn.disabled) return;
+      const action = btn.dataset.action;
+      if (action === "browse-open") {
+        openBrowseMenu(btn.dataset.restaurant || "");
+      } else if (action === "browse-back") {
+        state.browseMenu = null;
+        state.browseError = "";
+        renderBrowseModal();
+      } else if (action === "browse-add") {
+        addFromBrowse(btn.dataset.dish || "");
+      } else if (action === "browse-close") {
+        closeModal($("browseModal"));
       }
     });
 
@@ -1635,6 +2749,10 @@
     setupVoice();
     wireEvents();
 
+    // Shared group-order invite links look like /g/<token> (served by the server).
+    const invite = currentInviteToken();
+    if (invite) state.groupInvite = invite;
+
     // Config is public and tiny; failure just keeps defaults.
     try {
       const cfg = await fetch("/api/config", { headers: { Accept: "application/json" } }).then((r) => r.json());
@@ -1642,7 +2760,6 @@
         state.config = {
           cities: cfg.cities || [],
           cuisines: cfg.cuisines || [],
-          demo: cfg.demo || state.config.demo,
         };
       }
     } catch {
@@ -1653,7 +2770,7 @@
 
     const stored = readStoredToken();
     if (!stored) {
-      showLanding();
+      showLandingWithInvitePrompt();
       return;
     }
     storeToken(stored);
@@ -1664,7 +2781,7 @@
     } catch {
       storeToken(null);
       state.user = null;
-      showLanding();
+      showLandingWithInvitePrompt();
     }
   }
 

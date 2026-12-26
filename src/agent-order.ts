@@ -600,6 +600,11 @@ async function handleLLMTurn(t: Turn, cfg: LLMConfig): Promise<string> {
     userMessage: t.text,
     runTool: (name, args) => t.run(name, args),
     onToken: t.events ? (tok) => t.events?.({ type: "token", text: tok }) : undefined,
+    onToolBlocked: (name, args, error) => {
+      t.trace.push(`${name} ✗ ${error}`);
+      t.calls.push({ name, arguments: { ...args }, ok: false, ms: 0, summary: error, error });
+      t.events?.({ type: "tool", name, ok: false, summary: error, ms: 0 });
+    },
   });
   t.tokens = result.tokens;
   t.cost = result.cost_usd;

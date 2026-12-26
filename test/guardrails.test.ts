@@ -588,3 +588,86 @@ test("seedDemoUser creates the demo login with a usual order", () => {
   assert.ok(usual!.items.length >= 1);
   assert.ok(c.violation(demo, c.getDish(usual!.items[0].dish_id)!) === "");
 });
+
+test("weather module maps WMO codes to conditions, labels, headlines and dish ideas", async () => {
+  const w = await import("../src/weather.ts");
+  // Clear / cloud / fog / drizzle / rain / snow / thunderstorm
+  assert.equal(w.weatherConditionFromCode(0), "clear");
+  assert.equal(w.weatherConditionFromCode(1), "clear");
+  assert.equal(w.weatherConditionFromCode(2), "cloudy");
+  assert.equal(w.weatherConditionFromCode(3), "cloudy");
+  assert.equal(w.weatherConditionFromCode(45), "fog");
+  assert.equal(w.weatherConditionFromCode(48), "fog");
+  for (const code of [51, 53, 55, 56, 57]) assert.equal(w.weatherConditionFromCode(code), "drizzle");
+  for (const code of [61, 63, 65, 66, 67, 80, 81, 82]) assert.equal(w.weatherConditionFromCode(code), "rain");
+  for (const code of [71, 73, 75, 77, 85, 86]) assert.equal(w.weatherConditionFromCode(code), "snow");
+  for (const code of [95, 96, 99]) assert.equal(w.weatherConditionFromCode(code), "thunderstorm");
+  // Temperature / humidity refine clear-sky codes.
+  assert.equal(w.weatherConditionFromCode(0, 39, 30), "hot");
+  assert.equal(w.weatherConditionFromCode(0, 40, 85), "hot", "heat wins over humidity");
+  assert.equal(w.weatherConditionFromCode(1, 8, 50), "cold");
+  assert.equal(w.weatherConditionFromCode(1, 30, 82), "humid");
+  assert.equal(w.weatherConditionFromCode(1, 27, 82), "clear");
+  assert.equal(w.weatherConditionFromCode(1, 30, 50), "clear");
+  assert.equal(w.weatherConditionFromCode("nonsense"), "cloudy");
+  // Rain/fog etc. are decided by the code even when it feels hot.
+  assert.equal(w.weatherConditionFromCode(65, 41, 90), "rain");
+  assert.equal(w.weatherConditionFromCode("not-a-code", 30, 80), "cloudy");
+
+  // Labels and headlines exist for every condition.
+  assert.equal(w.weatherCodeLabel(0, "hot"), "Hot & sunny");
+  assert.equal(w.weatherCodeLabel(0, "cold"), "Clear & chilly");
+  assert.equal(w.weatherCodeLabel(2, "cold"), "Chilly");
+  assert.equal(w.weatherCodeLabel(0, "humid"), "Warm & humid");
+  assert.equal(w.weatherCodeLabel(0, "clear"), "Clear sky");
+  assert.equal(w.weatherCodeLabel(1, "clear"), "Mainly clear");
+  assert.equal(w.weatherCodeLabel(61, "rain"), "Light rain");
+  assert.equal(w.weatherCodeLabel(95, "thunderstorm"), "Thunderstorm");
+  for (const cond of [
+    "clear",
+    "cloudy",
+    "fog",
+    "drizzle",
+    "rain",
+    "thunderstorm",
+    "snow",
+    "hot",
+    "cold",
+    "humid",
+  ] as const) {
+    assert.ok(w.weatherHeadline(cond).length > 10, `headline for ${cond}`);
+    const ideas = w.buildWeatherSuggestions(cond);
+    assert.ok(Array.isArray(ideas) && ideas.length >= 2, `ideas for ${cond}`);
+    assert.equal(new Set(ideas).size, ideas.length);
+    // Each idea is a plain Genie prompt with a rupee price, not an internal id.
+    for (const idea of ideas) assert.match(idea, /under ₹\d+/);
+    // Fresh array every call so callers can't mutate shared state.
+    ideas.push("mutated");
+    assert.ok(!w.buildWeatherSuggestions(cond).includes("mutated"));
+  }
+  assert.deepEqual(w.buildWeatherSuggestions("rain"), [
+    "pav bhaji under ₹250",
+    "masala dosa under ₹300",
+    "millet khichdi under ₹300",
+  ]);
+  assert.ok(w.buildWeatherSuggestions("hot").some((x) => x.includes("sprouts chaat")));
+  assert.ok(w.buildWeatherSuggestions("rain")[0].includes("pav bhaji"));
+});
+
+test("weatherForPlace fails open when disabled or given bad coordinates", async () => {
+  const w = await import("../src/weather.ts");
+  const saved = process.env.WEATHER_DISABLED;
+  try {
+    process.env.WEATHER_DISABLED = "1";
+    assert.equal(await w.weatherForPlace({ city: "Mumbai", lat: 19.07, lng: 72.87 }), null);
+    delete process.env.WEATHER_DISABLED;
+    // Invalid input resolves to null before any network call is attempted.
+    assert.equal(await w.weatherForPlace({ city: "", lat: 19.07, lng: 72.87 }), null);
+    assert.equal(await w.weatherForPlace({ city: "Mumbai", lat: Number.NaN, lng: 72.87 }), null);
+    assert.equal(await w.weatherForPlace({ city: "Mumbai", lat: 19.07, lng: Number.POSITIVE_INFINITY }), null);
+  } finally {
+    if (saved === undefined) delete process.env.WEATHER_DISABLED;
+    else process.env.WEATHER_DISABLED = saved;
+    w.resetWeatherCache();
+  }
+});

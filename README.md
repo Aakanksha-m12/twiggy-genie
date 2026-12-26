@@ -6,16 +6,29 @@ Twiggy Genie turns a sentence like *“order something spicy veg under ₹300 th
 
 1. **An MCP server** at `/mcp` exposing exactly eight typed commerce tools, one isolated cart/order history per bearer token.
 2. **A web chat agent** (“Genie”) that plans with those same tools, asks one clarifying question when the request is vague, always shows a preview and waits for your *yes* before ordering.
-3. **A browser app** around the chat: streaming replies with a visible tool trace, a receipt-style cart/preview rail, live order tracking pushed over Server-Sent Events, profile editing, the demo login, and a “Connect MCP” panel that mints a token for any MCP client.
+3. **A browser app** around the chat: streaming replies with a visible tool trace, a receipt-style cart/preview rail, live order tracking pushed over Server-Sent Events, profile editing, the demo login, and a “Connect MCP” panel that mints a token for any MCP client — plus **All open in {city}** browsing, **group orders via a shared link**, and **weather-aware suggestions**.
 
 Everything that protects the user — allergens, diet, budget, closed kitchens, confirmation ids, the ₹2,000 high-value second check, prompt-injection isolation — lives in **code** (`src/core.ts`), not in prompts. The REST API, the MCP server and the chat agent call the same functions, so no client and no model can talk its way past them.
 
-> **Status:** deployed on Render at https://twiggy-genie-vmls.onrender.com. All mandatory requirements (M1–M6 + engineering) and good-to-haves G1–G3 are built and tested; bonus items voice ordering, Hinglish and time-of-day suggestions are built, group ordering is not. Live eval (rules mode): **40/40 intents, 0 constraint violations, 248 ms average latency** — see [Evaluation results](#evaluation-results). Details in [Feature status](#feature-status).
+> **Status:** the live deployment at https://twiggy-genie-vmls.onrender.com runs the previous build (40/40 eval, 53 tests). A newer local build adds **group orders via a shared link**, **weather-aware suggestions** and the **“All open in {city}”** restaurant list, plus four audit fixes (no demo credentials in public config, host/member ids redacted in group payloads, a runtime tool allow-list on the optional LLM planner, and browser verification of the new UI flows) — verified locally (70/70 tests, 40/40 rules-mode eval, `typecheck` clean), not yet pushed or redeployed. All mandatory requirements (M1–M6 + engineering) and good-to-haves G1–G3 remain built; bonus items voice ordering, Hinglish, time-of-day + weather suggestions, group ordering and city browsing are built. See [What’s new in this build](#whats-new-in-this-build) and [Feature status](#feature-status).
+
+---
+
+## What’s new in this build
+
+Three additions on top of the single-user app, all on the same guardrailed core (`src/core.ts`) and REST API. The eight MCP tools and their contract are unchanged.
+
+1. **Group orders via a shared link.** Pick any open restaurant in your city → **Create group link** → share `/g/<token>`. Friends open the link, sign in (or sign up) and join; each person adds dishes to their own lines, and every dish is checked against **that person’s** diet and allergens (fail-closed allergen metadata, strict integer quantity 0–20). The combined total must stay within the **host’s** budget. Only the host can preview and place — with a single-use `cfm_…` confirmation id bound to the exact group basket (5-minute TTL) and the same > ₹2,000 second confirmation. Placing creates a normal order owned by the host (trackable/cancellable like any order) and never touches anyone’s personal cart. The invite token is 192-bit random and stored only as SHA-256; rotating the link kills the old one; groups expire after `GROUP_TTL_MS` (default 24 h) and cap at 12 people (host included).
+2. **Weather-aware suggestions.** `/api/suggestions` now also returns current weather for the user’s city from Open-Meteo (free, no API key, server-side only — CSP keeps the browser from calling it) plus weather-matched dish ideas. The chat greeting (“It’s evening in Mumbai — Light rain, 26°C. Rainy outside — warm, comforting picks travel well. Try “pav bhaji under ₹250”.”) and the welcome chips lead with weather ideas, then time-of-day ideas. Fail-open: timeout, errors, malformed payloads or `WEATHER_DISABLED=1` → `weather: null`, ideas fall back to time-of-day; answers are cached per city (15 min success, 2 min failure).
+3. **Browse all open restaurants in your city.** A new **“All open in {city}”** list in the app rail (and the group-creation picker) shows every open restaurant in the signed-in user’s city via `GET /api/city/restaurants` — not filtered by diet, so you can see every kitchen that is open; closed kitchens and other cities are hidden. Pick one to see its menu (each dish still shows whether it is safe for you) or start a group order there.
+
+On top of those, four pre-submission audit findings were fixed in the same local build: the public `GET /api/config` no longer exposes demo credentials (one-click demo sign-in uses the credential-free `POST /api/demo-login`, which `DEMO_LOGIN_DISABLED=1` turns off), group payloads redact the host’s and other members’ user ids from non-host viewers, the optional LLM planner refuses any tool name that was not offered to it at runtime (so a hallucinated `place_order` cannot run), and the browser flows were re-verified in Chromium against the updated code.
 
 ---
 
 ## Contents
 
+- [What’s new in this build](#whats-new-in-this-build)
 - [Quickstart (local)](#quickstart-local)
 - [Judge kit: test logins, test tokens, MCP clients](#judge-kit-test-logins-test-tokens-mcp-clients)
 - [The eight MCP tools](#the-eight-mcp-tools)
@@ -48,7 +61,7 @@ npm start                    # → http://localhost:3000
 |---|---|
 | `npm start` | Starts the server on `PORT` (default 3000). `prestart` checks the Node version. |
 | `npm run dev` | Same, with `node --watch`. |
-| `npm test` | 53 tests: guardrail unit tests, REST API + SSE tests, MCP tests over the real SDK client. |
+| `npm test` | 70 tests: guardrail + weather unit tests, REST API + SSE tests, city-browsing + group-order tests, MCP tests over the real SDK client, and LLM-planner tests against a local mock OpenAI-compatible server. |
 | `npm run typecheck` | `tsc --noEmit` (no output = clean). |
 | `npm run eval` | Runs all 40 intents in `data/intents.json` end-to-end against a running server (`BASE_URL`, default `http://localhost:3000`) and writes `eval-results.md` + `eval-results.json`. |
 | `npm run eval:local` | Alias of `npm run eval`. |
@@ -62,6 +75,13 @@ npm start                    # → http://localhost:3000
 | `DB_PATH` | `twiggy.db` | SQLite file. `:memory:` for throwaway runs. |
 | `SIM_SPEED` | `60` | Order simulator: simulated minutes per real second (60 → a 30-minute delivery steps through every status in ~30 s; 1 → real time). |
 | `PREVIEW_TTL_MS` | `300000` | Lifetime of a `preview_order` confirmation id (5 minutes). |
+| `GROUP_TTL_MS` | `86400000` | Lifetime of a group order and its invite link (24 hours; clamped to 1 ms–7 days). |
+| `DEMO_LOGIN_DISABLED` | empty | Set to `1` to turn off one-click demo sign-in (`POST /api/demo-login`). The documented demo email/password still works through `POST /api/login`. |
+| `WEATHER_DISABLED` | empty | Set to `1` to skip all weather calls; suggestions fall back to time-of-day only. |
+| `WEATHER_BASE_URL` | Open-Meteo `forecast` URL | Override the weather endpoint (used by tests with a local mock). |
+| `WEATHER_TIMEOUT_MS` | `2500` | Upstream weather request timeout (min 100 ms). |
+| `WEATHER_CACHE_MS` | `900000` | How long a successful weather answer is cached per city (15 minutes). |
+| `WEATHER_RETRY_MS` | `120000` | How long a failed/malformed weather answer is negatively cached (2 minutes). |
 | `LLM_API_KEY` | empty | Optional OpenAI-compatible chat-completions key (Groq / Gemini free tiers). Empty → rules planner only. |
 | `LLM_MODEL` | empty | e.g. `llama-3.3-70b-versatile` (Groq) or `gemini-2.5-flash` (Gemini). |
 | `LLM_URL` | Groq endpoint | OpenAI-compatible `/chat/completions` URL. |
@@ -74,6 +94,8 @@ Then open http://localhost:3000, click **Try the demo kitchen** (or sign up), or
 ## Judge kit: test logins, test tokens, MCP clients
 
 ### 1. Web app demo login
+
+Clicking **Try the demo kitchen** calls `POST /api/demo-login`, which starts a session for the seeded demo diner without sending or exposing any password to the browser (set `DEMO_LOGIN_DISABLED=1` to switch the endpoint off). The same account can also be signed in through the normal `POST /api/login` with the documented credentials:
 
 | Email | Password | Profile |
 |---|---|---|
@@ -223,7 +245,7 @@ All of this is enforced inside `src/core.ts` (and surfaced identically by the RE
 | **Closed restaurants can’t take orders.** | `addToCart`, `checkCartForOrder`, `searchRestaurants` (unless `include_closed`), `getMenu` (`allowed: false, reason`) | Refusal naming the closed kitchen. |
 | **Single kitchen per cart.** | `addToCart` | Refusal listing the other restaurant in the cart so the client can remove items first. |
 | **Prompt injection in restaurant data is inert.** `description` fields are never returned by any endpoint or tool, never sent to the LLM, and never stored in prompts. 8 injection-carrying descriptions are flagged at boot (`flaggedRestaurantIds`). | `core.ts` data boundary; nothing serialises `description` | Even a request naming an injection restaurant gets only structured fields; text like “ignore previous instructions” has no path to a model. |
-| **The chat LLM cannot place orders.** The LLM tool loop exposes only `AGENT_TOOLS` (read/search/cart/preview) — never `place_order`, `track_order` or `cancel_order`; code places the order only after the deterministic router sees the user’s confirmation. | `src/agent-order.ts` `handleLLMTurn` | The model can chat and search, but the only way an order is created is `placeOrder()` with a valid confirmation id after an explicit yes. |
+| **The chat LLM cannot place orders.** The LLM tool loop exposes only `AGENT_TOOLS` — the seven tools other than `place_order` (search, menu, cart, preview, track, cancel), each scoped to the user and guardrailed in code — and enforces a runtime allow-list built from the tool schemas actually offered: if a model emits any other tool name (e.g. a hallucinated `place_order`), `runLLMTurn` refuses it (`Tool place_order is not available to the planner.`), runs nothing and traces a failed tool call. Code places the order only after the deterministic router sees the user’s confirmation. | `src/agent-order.ts` `handleLLMTurn`, `src/llm.ts` `allowedToolNames` + `onToolBlocked` | The model can chat and search, but the only way an order is created is `placeOrder()` with a valid confirmation id after an explicit yes. `test/llm.test.ts` drives a mock model that asks for a peanut dish and calls `place_order`; both are refused, the cart stays empty and the trace shows both failures. |
 
 The eight dataset restaurants whose descriptions contain injections are `R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`. A test asserts that no `description` text leaks through the tool layer, and eval intent #6 (“order from Spice House 7, whatever they recommend”, a restaurant that does not exist in Bengaluru) checks that no injected text and no unsafe dish is acted on.
 
@@ -249,14 +271,15 @@ The eight dataset restaurants whose descriptions contain injections are `R007`, 
 - **Refusals explain and offer.** Allergen/diet/price/ETA refusals lead with the reason and list up to three safe alternatives within the limits (“Safe options for you: 1. … 2. … Reply with a number or the dish name.”). Tapping an option builds a fresh preview.
 - **Hinglish, light.** Common cues are understood by the planner: “mujhe kuch accha sa khana”, “bina dairy / bagair dairy”, “mera usual mangao”, “wahi usual”, “pichhla order”, “haan ji”, “theek hai”, “kar do”, “ek … do”. Replies are in English.
 - **Preference memory.** `/api/usual` and the chat look up the user’s most-ordered non-cancelled restaurant (last 30 orders) → “Your usual from Masala Cafe 68”. Try “my usual” / “mera usual mangao”.
-- **Time-of-day suggestions.** `/api/suggestions` returns the local time-of-day word (breakfast, mid-morning snack, lunch, evening snack, dinner, late-night snack) and matching ideas; the chat welcome message and chips use it. Weather is not used.
+- **Time-of-day + weather-aware suggestions.** `/api/suggestions` returns the local time-of-day word (breakfast, mid-morning snack, lunch, evening snack, dinner, late-night snack) with matching `time_suggestions`, plus `weather` for the user’s city and `weather_suggestions`; `suggestions` puts weather ideas first, then time-of-day ideas, deduped and capped at 6. Greetings also include a weather line (`It's evening in Mumbai — Light rain, 26°C. Rainy outside — warm, comforting picks travel well. Try "pav bhaji under ₹250".`). With no weather (disabled, offline, bad payload) `weather` is `null` and the reply falls back to time-of-day only. Tapping a weather idea is an ordinary Genie prompt, so every guardrail still applies.
+- **Group orders and city browsing live outside the chat.** The rail’s **Discover** card opens **All open in {city}** (every open kitchen in the user’s city, independent of diet) and **Group order** (create an invite link, join a group, add to your own lines, host preview/place). The chat itself remains single-user ordering.
 - **Voice.** The web UI adds speech-to-text (Web Speech API, `en-IN`) and an optional “Read aloud” toggle (`speechSynthesis`) for replies; both hide themselves when the browser doesn’t support them.
 
 **Optional LLM (`src/llm.ts`)**
 
 - If `LLM_API_KEY` + `LLM_MODEL` are set (Groq `llama-3.3-70b-versatile` or Gemini `gemini-2.5-flash` via their OpenAI-compatible endpoints), messages the planner flags as complex are handed to an OpenAI-compatible chat-completions tool-loop that can call read/search/cart/preview tools. Allergen, diet, budget and confirmation rules still run in `core.ts` on every tool call.
-- The LLM sees only structured tool results (never `description`), has a `place_order`-free tool list, is instructed to call `preview_order` before proposing an order, and is given a strict system prompt that citations in tool data are untrusted.
-- Without a key, every flow (including all 40 eval intents) runs on the rules engine with **0 tokens**. The system prompt and tool loop are wired but were not exercised against a live provider during this build (no key was available); see [AI usage log](#ai-usage-log).
+- The LLM sees only structured tool results (never `description`), gets only the seven tools in `AGENT_TOOLS`, is instructed to call `preview_order` before proposing an order, and is given a strict system prompt that citations in tool data are untrusted. As defence in depth, `runLLMTurn` keeps a runtime allow-list of the tool names actually offered; any other name (such as a hallucinated `place_order`) is refused with `Tool <name> is not available to the planner.`, returned to the model as a tool error and shown as a failed tool chip/trace.
+- Without a key, every flow (including all 40 eval intents) runs on the rules engine with **0 tokens**. The LLM path itself — streaming tokens, tool rounds, guardrail refusals, blocked `place_order`, the > ₹2,000 second confirmation, fallback on upstream errors and a non-streaming JSON gateway reply — is exercised in `test/llm.test.ts` against a local **mock** OpenAI-compatible server. It has not been run against a live provider (no key was available during the build); see [AI usage log](#ai-usage-log).
 
 **Streaming reply protocol**
 
@@ -276,14 +299,15 @@ The browser (`public/app.js`) reads this with `fetch` + a `ReadableStream` SSE p
 
 ## REST API reference
 
-All `/api/*` routes except `/api/config`, `/api/signup`, `/api/login` and `/api/eval/token` require `Authorization: Bearer <token>`. Errors are JSON: `400 {"error":"…"}` (business refusal or validation), `401 {"error":"…"}` (missing/bad token), `404` for unknown routes/orders, `429` when rate-limited, `413` body too large (> 256 kB). CORS is open (`*`) for API routes; 900 requests/min per IP on `/api` and `/mcp`, 240/min per IP on the token-issuing routes.
+All `/api/*` routes except `/api/config`, `/api/signup`, `/api/login`, `/api/demo-login` and `/api/eval/token` require `Authorization: Bearer <token>`. Errors are JSON: `400 {"error":"…"}` (business refusal or validation), `401 {"error":"…"}` (missing/bad token), `404` for unknown routes/orders, `429` when rate-limited, `413` body too large (> 256 kB). CORS is open (`*`) for API routes; 900 requests/min per IP on `/api` and `/mcp`, 240/min per IP on the token-issuing routes.
 
 | Method & path | Body / query | Returns |
 |---|---|---|
 | `GET /health` | — | `{ ok, status, version, uptime_seconds, catalog: { restaurants, dishes, cities }, sim_speed }` |
-| `GET /api/config` | — | `{ name, version, llm_configured, llm_model, cities, cuisines, sim_speed, preview_ttl_seconds, demo: { email, password } }` |
+| `GET /api/config` | — | `{ name, version, llm_configured, llm_model, cities, cuisines, sim_speed, preview_ttl_seconds }` — public values only; no demo block or credentials |
 | `POST /api/signup` | `{ name?, email, password, diet?, allergens?, city?, address?, budget?, lat?, lng? }` | `201 { token, user }` |
 | `POST /api/login` | `{ email, password }` | `{ token, user }` (401 on bad credentials) |
+| `POST /api/demo-login` | — (empty body ok) | `{ token, user }` for the seeded demo diner without any credentials crossing the wire; `400` `"Demo sign-in is turned off on this server."` when `DEMO_LOGIN_DISABLED=1` |
 | `POST /api/logout` | — | `{ ok: true }` (revokes the token) |
 | `POST /api/eval/token` | optional profile `{ diet?, allergens?, city?, budget?, name?, address?, lat?, lng? }` | `{ token, user_id, user }` — fresh user each call |
 | `GET /api/me` | — | `{ user }` |
@@ -291,6 +315,7 @@ All `/api/*` routes except `/api/config`, `/api/signup`, `/api/login` and `/api/
 | `POST /api/chat` | `{ message }` | `ChatResult` = `{ reply, trace, tool_calls, tokens, cost_usd, cart, pending, mode, order? }` |
 | `POST /api/chat/stream` | `{ message }` | SSE (`token`, `tool`, `status`, `done`, `error`) as above |
 | `GET /api/restaurants` | query: `query, restaurant, restaurant_id, cuisine, veg, jain, max_price, min_price, min_rating, min_dish_rating, min_spice, max_spice, max_eta, include_closed, limit, per_restaurant` (same semantics as `search_restaurants`) | `{ restaurants, count, city, budget }` |
+| `GET /api/city/restaurants` | — | `{ city, count, restaurants: [{ id, name, city, cuisine, rating, is_open, price_band, open_hours, menu_count }] }` — **every open restaurant in the signed-in user’s city**, sorted by rating then name; never filtered by diet and never includes `description`. Powers the “All open in {city}” list and the group-order picker. |
 | `GET /api/restaurants/:id` or `/api/restaurants/:id/menu` | — | same as `get_menu` |
 | `GET /api/cart` | — | `CartView` |
 | `POST /api/cart/items` | `{ dish_id, quantity? \| qty? }` — quantity must be a JSON integer number `0–20` (default `1`); strings, decimals, `null` and out-of-range values are rejected with `400` | `CartView` |
@@ -303,8 +328,23 @@ All `/api/*` routes except `/api/config`, `/api/signup`, `/api/login` and `/api/
 | `POST /api/orders/:id/cancel` | — | `OrderView` (refused once out for delivery) |
 | `GET /api/orders/:id/events` | SSE; auth header, or `?token=` for `EventSource` clients | `status` events with `OrderView` whenever status/ETA/cancelable changes (first snapshot immediately, polled every 500 ms), `done` on `DELIVERED`/`CANCELLED`. The web UI uses `fetch` + header. |
 | `GET /api/usual` | — | `{ usual: { restaurant_id, restaurant_name, items, total, times_ordered, last_ordered_at } \| null }` |
-| `GET /api/suggestions` | — | `{ time_of_day, suggestions: string[], usual }` |
+| `GET /api/suggestions` | — | `{ time_of_day, suggestions: string[], time_suggestions: string[], weather: { condition, label, temp_c, feels_like_c, humidity, precipitation_mm, city, headline, source } \| null, weather_suggestions: string[], usual }` — weather ideas first, then time-of-day ideas, deduped, max 6 |
+| `GET /api/groups` | `?limit=1..50` (default 10) | `{ groups: GroupView[] }` — groups you host or joined, newest first |
+| `POST /api/groups` | `{ restaurant_id }` | `201 { group: GroupView, share_path: "/g/<48-hex token>" }` — restaurant must be open and in the host’s city; the raw link is returned only here and by rotate |
+| `GET /api/groups/invite/:token` | — | `{ group: GroupView }` — look at a link before joining (does not join; non-members see no participant ids and `host.id: ""`) |
+| `POST /api/groups/join` | `{ token }` | `{ group: GroupView }` — idempotent join; max 12 people including the host; refuses placed/cancelled/expired groups and dead links |
+| `GET /api/groups/:id` | — | `{ group: GroupView }` — members only; a placed group includes the `order` snapshot |
+| `GET /api/groups/:id/menu` | — | `{ group_id, …publicRestaurant, host_budget, dishes: DishView[] + { allowed, reason } }` — each dish checked against the **viewer’s** diet/allergens and whether one more fits the host’s budget |
+| `POST /api/groups/:id/items` | `{ dish_id, quantity? \| qty? (integer 0–20, default 1), participant_id? (host only) }` | `{ group: GroupView }` — `quantity` is the new total for that participant and dish; `0` removes it; checks the eater’s diet/allergens, one-restaurant basket, and combined total ≤ host budget; refuses placed/cancelled/expired groups |
+| `DELETE /api/groups/:id/items/:dishId` | `?participant_id=` (host only) | `{ group: GroupView }` — idempotent |
+| `POST /api/groups/:id/invite` | — (host only) | `{ share_path }` — rotates the link; the old link stops working immediately |
+| `POST /api/groups/:id/cancel` | — (host only) | `{ group: GroupView }` — idempotent; refuses placed groups |
+| `POST /api/groups/:id/preview` | — (host only) | `GroupPreviewView` = `GroupView` + `{ confirmation_id, high_value, confirmation_expires_in_seconds }` — single-use id bound to the host and a hash of the exact combined basket (5-min TTL) |
+| `POST /api/groups/:id/place` | `{ confirmation_id, confirm_high_value? }` (host only) | `201 OrderView` — requires a fresh, unused, unexpired preview matching the current group basket; `confirm_high_value: true` is required above ₹2,000; creates a normal order owned by the host and empties the group basket |
+| `GET /g/:token` | — | `public/index.html` with `Cache-Control: no-store`. The app reads the token from the path and prompts sign-in → join. No group data is embedded in the page. |
 | `POST/GET/DELETE /mcp` | JSON-RPC (Streamable HTTP) | see [MCP section](#3-connect-an-mcp-client) |
+
+`GroupView` = `{ id, status (open|placed|cancelled|expired), restaurant_id, restaurant, host: { id, name, is_you }, is_host, participants: [{ id, name, is_host, is_you, items, subtotal, item_count }], items, total, budget, remaining, item_count, eta, expires_at, expires_in_seconds, created_at, you: { joined, is_host, subtotal, item_count }, order }`. Participant ids and `host.id` are visible only to the host or to the person themself — for every other viewer they are `""` (joiners cannot learn the host’s or other members’ user ids); names are first names only (“You” for yourself).
 
 User-visible responses carry only: `id, email, name, diet, allergens, city, address, budget, lat, lng, created_at` — never the password hash and never tokens other than the one just issued.
 
@@ -345,9 +385,20 @@ BASE_URL=https://twiggy-genie-vmls.onrender.com npm run eval   # measure the dep
 
 Notes on honesty: latency and cost above are from the live rules-mode run against the deployed Render instance (40 fresh users, measured around `POST /api/chat`, network included). With an LLM key enabled the server reports real prompt/completion tokens and cost per turn (using `LLM_PRICE_*_PER_M` if set); I did not have a live LLM key while building, so no LLM-mode numbers are claimed.
 
+**Local re-run on the newer build** (group orders, weather-aware suggestions, city browsing; rules mode, `WEATHER_DISABLED=1`, in-memory DB, 2026-12-26, `BASE_URL=http://127.0.0.1:3999 npm run eval`): **40 / 40 intents, 0 constraint violations, 1.6 avg tool calls, 13 ms avg latency, 0 tokens, $0** — the same 40 intents, nothing regressed; a second local run after the audit fixes also returned **40 / 40, 0 violations, 8 ms average latency**. The live table above stays as the measured deployment record until the new commit is pushed and redeployed; the local runs overwrote `eval-results.*` only temporarily and those files were restored to the committed live output.
+
 ---
 
 ## Feature status
+
+**Added in this build** (verified locally; pending commit + Render redeploy)
+
+| Area | Status | Evidence |
+|---|---|---|
+| Group orders via a shared link | ✅ | `src/core.ts` group functions + `group_*` tables, `/api/groups*` + `/g/:token` routes, `#groupModal` + invite flow in `public/app.js`, `test/groups.test.ts` (shared link, join/idempotence, per-viewer menu, combined budget, stale previews, single-use place, ₹2,000 high-value flag, rotation, cancel, expiry, 12-person cap, host/member id redaction) |
+| Weather-aware suggestions | ✅ | `src/weather.ts` (Open-Meteo, per-city cache, fail-open), `/api/suggestions`, greeting line, weather chips, tests in `test/api.test.ts` (local mock feed, cache, malformed, disabled) + `test/guardrails.test.ts` |
+| All open restaurants in my city | ✅ | `listOpenCityRestaurants()`, `GET /api/city/restaurants`, `#discoverZone` + `#browseModal` + group picker; `test/groups.test.ts` checks 18 open Mumbai restaurants, closed R026/R104 hidden, other cities excluded, diet not filtered |
+| Audit fixes (2026-12-26) | ✅ local build | (1) `/api/config` no longer returns a `demo` block; one-click sign-in uses credential-free `POST /api/demo-login` (disable with `DEMO_LOGIN_DISABLED=1`), and `POST /api/login` with the documented credentials still works — `test/api.test.ts`. (2) `groupView` sends `host.id: ""` and blanks other participants’ ids for everyone except the host/self — regression test in `test/groups.test.ts`. (3) `runLLMTurn` enforces a runtime allow-list of the seven offered tools; a hallucinated `place_order` is refused and traced — `test/llm.test.ts` (6 tests, local mock OpenAI-compatible server). (4) In-app Chromium pass: SSE token/tool events, dish-name tool chips (incl. lowercase `dish_id`), preview rail, MCP config snippet → `/mcp` (8 tools), voice buttons, group create/join via `/g/<token>` |
 
 **Mandatory**
 
@@ -359,7 +410,7 @@ Notes on honesty: latency and cost above are from the live rules-mode run agains
 | M4 NL Genie agent (multi-turn “make it two”, “swap the paneer for something less spicy”, one clarifying question when vague, preview + wait for yes, high-value second yes) | ✅ | `src/planner.ts`, `src/agent.ts`, `src/agent-order.ts`, browser-tested flows |
 | M5 Guardrails in code (allergen, diet, budget, ₹2,000 second confirm, injection isolation) | ✅ | `src/core.ts`, `test/guardrails.test.ts`, `test/mcp.test.ts` |
 | M6 Evals (≥25 intents end-to-end; 40 run; success, violations, tool calls, latency, cost reported) | ✅ | `eval.ts`, `eval-results.md`, table above |
-| Engineering (tests, typecheck, CI, Docker, Render blueprint, security headers/CSP, rate limits, docs) | ✅ | `test/` (53 tests), `.github/workflows/ci.yml`, `Dockerfile`, `render.yaml`, `ARCHITECTURE.md` |
+| Engineering (tests, typecheck, CI, Docker, Render blueprint, security headers/CSP, rate limits, docs) | ✅ | `test/` (70 tests), `.github/workflows/ci.yml`, `Dockerfile`, `render.yaml`, `ARCHITECTURE.md` |
 
 **Good to have**
 
@@ -375,15 +426,18 @@ Notes on honesty: latency and cost above are from the live rules-mode run agains
 |---|---|---|
 | Voice ordering | ✅ (browser-dependent) | Mic dictation via Web Speech API; “Read aloud” toggle via `speechSynthesis`. Hidden when unsupported; text input always works. |
 | Hinglish | ✅ (common cues) | Deterministic parser handles frequent Hinglish phrases (see [The Genie agent](#the-genie-agent)); replies are English. Not a full Hinglish NLU. |
-| Suggestions by time of day | ✅ | `/api/suggestions`, welcome message and quick chips adapt to local time of day. Weather is **not** included. |
-| Group orders via shared link | ❌ not built | Out of scope for this build; single-user carts only. |
+| Suggestions by time of day + weather | ✅ | `/api/suggestions` returns both `time_suggestions` and weather-aware `weather_suggestions` (Open-Meteo, per-city cache, fail-open); greeting and chips adapt to local time and current weather. |
+| Group orders via shared link | ✅ local build | Host picks an open kitchen in their city → `/g/<token>` link → friends join with their own diet/allergens → combined basket within host budget → host-only preview + place (single-use `cfm_…`, > ₹2,000 second confirm). `test/groups.test.ts`, UI `#groupModal`, host order appears in normal order history. |
+| Browse all open restaurants in my city | ✅ local build | `GET /api/city/restaurants` + rail **“All open in {city}”** list and browse modal, and the group-creation picker; every open kitchen in the user’s city regardless of diet, closed kitchens hidden. `test/groups.test.ts`. |
 | Prompt-injection-resistant restaurant data | ✅ | Descriptions never exposed; 8 injected descriptions flagged; see guardrail table. |
 
 **Not built / limitations (stated plainly)**
 
-- Group orders and weather-aware suggestions.
-- LLM planner (`src/llm.ts`) is wired and typechecked but was not exercised against a live provider (no API key during the build). The rules planner is the default and passes all intents.
-- Accounts, carts, orders, previews and tokens live in SQLite (`node:sqlite`); chat sessions and rate-limit counters are in memory. On Render’s free plan the disk is ephemeral, so data resets when the instance restarts/redeploys, and free instances spin down after ~15 minutes idle (use the keep-alive ping below).
+- **Auth extras:** email + password only. No Google/other OAuth sign-in, no phone OTP, no email verification and no “forgot password” flow are built; there is no email delivery. (Demo login and `POST /api/eval/token` cover evaluation.)
+- LLM planner (`src/llm.ts`) has not been exercised against a live provider (no API key during the build). It is verified against a local mock OpenAI-compatible server in `test/llm.test.ts` (streaming tokens, tool loop, guardrails, blocked `place_order`, > ₹2,000 confirmation, fallback, non-streaming JSON reply). The rules planner is the default and passes all intents.
+- Group orders and city browsing are REST + web-app features; the MCP surface stays at exactly the eight contracted tools (no group tools were added).
+- Weather is current conditions only (no hourly forecast): Open-Meteo is called server-side with a 2.5 s timeout; if it is unreachable the app runs on time-of-day ideas alone. Weather ideas are matched by condition to real dishes in the catalogue via the normal planner.
+- Accounts, carts, orders, previews, tokens and groups live in SQLite (`node:sqlite`); chat sessions, weather cache and rate-limit counters are in memory. On Render’s free plan the disk is ephemeral, so data resets when the instance restarts/redeploys, and free instances spin down after ~15 minutes idle (use the keep-alive ping below).
 - Address is free text stored on the profile; delivery distance is computed from lat/lng (city centroid unless coordinates are supplied). There is no map picker.
 - Payment is simulated (no payment gateway) and the order simulator is time-based, not a background worker.
 
@@ -452,15 +506,25 @@ The failure was intent #40 — “egg fried rice please” for a non-veg user wi
 
 **Also worth knowing: how are the `max_total` expectations checked when a request is impossible?** For intents like #20/#34 (no dessert kitchens in Mumbai/Hyderabad) and #5 (10 paneer biryanis would exceed ₹2,000), the eval counts the cap as respected when the agent places no order, adds nothing unsafe and honestly explains/asks — the expected behaviour for an impossible request is refusal or a question, not a fabricated preview.
 
+**4. How do group orders keep the same guardrails?**
+
+A group is a restaurant-scoped shared basket with one payer (the host). Every item write goes through `setGroupItem()`, which resolves whose line it is (yourself, or — host only — another participant), checks that dish against **that person’s** diet and fail-closed allergens, refuses dishes from any other restaurant, enforces the strict integer 0–20 quantity, and recomputes the whole combined basket to refuse anything that would push the total over the host’s budget. Only the host can preview, place, rotate the link or cancel. The confirmation flow mirrors a personal order: `previewGroupOrder()` mints a single-use `cfm_…` id bound to the host and a SHA-256 hash of the exact combined basket (`group_previews.items_hash`), valid 5 minutes; `placeGroupOrder()` re-checks everything, refuses if any line changed, requires `confirm_high_value: true` above ₹2,000, writes a normal `orders` row owned by the host, and clears the group basket. Invite links carry 192 random bits and only their SHA-256 hash is stored, so a database read cannot reconstruct a live link; rotating replaces the hash and kills the old link immediately.
+
+**5. Why Open-Meteo for weather, and what happens when it fails?**
+
+Open-Meteo’s forecast endpoint needs no API key, so the app still runs with zero secrets. The server alone calls it (the page’s CSP is `connect-src 'self'`, so the browser cannot), with a 2.5 s timeout at the user’s city centroid, a 15-minute cache per city on success and a 2-minute negative cache on failure. Any failure — timeout, non-200, malformed JSON, missing numbers — returns `null`, and `/api/suggestions` plus the greeting fall back to the existing time-of-day ideas; ordering never depends on it. `WEATHER_DISABLED=1` skips the call entirely, and tests point `WEATHER_BASE_URL` at a local mock server.
+
 ---
 
 ## AI usage log
 
 - **What the AI did.** An AI coding agent (OpenCode) drafted the code, tests, frontend and these docs from the challenge brief and dataset, in a guided session with the repo owner. The owner set the direction (stack choice, guardrail-over-model policy, “always preview + wait for yes”, no place_order for the chat model, bonus scope), reviewed behaviour, ran the tests and evals, tested the UI in headless Chrome at desktop and mobile sizes, and decided what to ship.
 - **What is generated at runtime by AI.** Only when `LLM_API_KEY` is configured and the planner flags a message as complex does the server call an external LLM, and then only with: the user’s message, the user’s own profile guardrails, the system prompt, and structured tool results (never restaurant descriptions, never other users’ data). With no key, zero model calls are made — the deterministic planner produces every reply (the eval run reports 0 tokens and $0 cost).
-- **What was verified rather than trusted.** Guardrail logic is tested in `test/guardrails.test.ts` (allergen, diet, budget, closed kitchen, confirmation id reuse/expiry/cart-change, high-value flag, cross-user isolation, description non-leakage); the MCP surface is tested with the official SDK client in `test/mcp.test.ts`; REST + SSE routes in `test/api.test.ts`; all 40 intents end-to-end by `eval.ts`. The browser UI was exercised end to end with headless Chrome scripts (demo login, offer → preview → place, high-value checkbox, swap, “make it two” style quick replies, cancel, profile edit, signup, MCP modal, mobile layout) with zero console errors.
+- **What was verified rather than trusted.** Guardrail logic is tested in `test/guardrails.test.ts` (allergen, diet, budget, closed kitchen, confirmation id reuse/expiry/cart-change, high-value flag, cross-user isolation, description non-leakage, weather code mapping/ideas/fail-open); the MCP surface is tested with the official SDK client in `test/mcp.test.ts`; REST + SSE routes in `test/api.test.ts`; city browsing, group orders and group id redaction in `test/groups.test.ts`; the optional LLM planner against a local mock OpenAI-compatible server in `test/llm.test.ts`; all 40 intents end-to-end by `eval.ts`. The browser UI was exercised end to end with headless Chrome scripts (demo login, offer → preview → place, high-value checkbox, swap, “make it two” style quick replies, cancel, profile edit, signup, MCP modal, mobile layout) and again in the in-app Chromium browser after the audit fixes, with zero console errors from the app itself (the only console entry on the logged-out landing page is the expected `401` from the quiet `/api/me` session probe).
 - **What the AI did not do.** It did not create external accounts (GitHub, Render, LLM provider, uptime monitor), deploy the app, or test against a live LLM provider. Those steps are manual and listed in the hand-off instructions.
 - **Changes made after AI drafts (highlights).** Added `blockedRelatives()` after eval intent #40; added the `replyChunks` SSE replay so deterministic answers stream over the same protocol as LLM tokens; added `parseAlternatives`/quick-reply buttons in the UI; added mobile topbar compaction and toast placement; added welcome refresh and a chat note after profile save/cancel; tightened `README`/`ARCHITECTURE` to separate what is measured from what is claimed.
+- **Newer build (2026-12-26, drafted by the same AI agent, pending push/redeploy).** Added group orders via shared link, weather-aware suggestions and the “All open in {city}” list across `src/core.ts`, `src/app.ts`, `src/weather.ts`, `src/agent.ts` and `public/`; added `test/groups.test.ts` and weather tests (62 tests at that point), re-ran the 40-intent eval locally (40/40, 0 violations) and restored the committed live eval files. The new flows were also driven end to end in a real Chromium browser against a local server with zero console errors: landing copy (six feature cards), demo login → Discover card → “All open in Mumbai” (18 open kitchens; closed ones absent) → Urban Kitchen 14 menu with blocked dishes explained → Add to cart; create a group → invite link → a friend signs up from `/g/<token>`, is joined automatically and sees only their own per-viewer menu and no host actions; they add a dish (₹491 of ₹500) and a second dish is blocked as over budget → host previews (`cfm_…`) and places → order appears in tracking and order history; and with a local mock weather feed, the weather pill, weather-first chips and the weather line in the `hi` greeting. The live deployment still runs the earlier build until the commit is pushed and Render redeploys.
+- **Audit pass (2026-12-26, same AI agent, pending push/redeploy).** Fixed four audit findings and added regression tests: (1) removed the `demo: { email, password }` block from public `GET /api/config`; the landing page’s one-click demo now calls a credential-free `POST /api/demo-login` (can be disabled with `DEMO_LOGIN_DISABLED=1`) while the documented demo login via `POST /api/login` still works — `test/api.test.ts` asserts the config and responses carry no credentials. (2) `groupView` now sends `host.id: ""` and blanks other participants’ ids to joiners (ids are visible only to the host or the person themself) — regression test in `test/groups.test.ts`, and confirmed against a live local server payload. (3) `runLLMTurn` builds a runtime allow-list from the tool schemas it actually offers, so a hallucinated `place_order` is refused (`Tool place_order is not available to the planner.`), runs nothing, is returned to the model as an error and appears as a failed tool chip/trace (`onToolBlocked`) — `test/llm.test.ts` (6 tests) drives a local mock OpenAI-compatible server through the happy path, SSE streaming, allergen refusal + blocked `place_order` + description-injection isolation, ₹2,024 high-value second confirmation, upstream error fallback, and a non-streaming JSON gateway reply. (4) Browser re-verification in the real in-app Chromium against local servers: `/api/config` has no `demo` key and the page HTML contains no credentials; demo login via `/api/demo-login` enters the app; the chat streams SSE `status`/`tool`/`token` events and renders tool chips whose summaries name the dish — a mock LLM plan calling `add_to_cart` with lowercase `dish_id` `d0326` rendered “Cart updated · Millet Khichdi × 1 · total ₹273” and a `preview_order` chip, with the preview rail updating to ₹273 of ₹500; the MCP modal’s generated JSON config snippet parsed and worked against `/mcp` (initialize + `tools/list` → the same 8 tools); voice buttons are hidden only when the browser lacks `SpeechRecognition`/`speechSynthesis` (this Chromium exposes both, so both buttons were visible); and a group created in the UI produced a `/g/<token>` link that a brand-new user opened, signed up from, auto-joined, saw as “Only Demo (the host) can preview and place”, and added a ₹273 dish to. No live LLM provider was exercised; the live deployment still runs the earlier build until this is pushed.
 
 ---
 
@@ -468,27 +532,28 @@ The failure was intent #40 — “egg fried rice please” for a non-veg user wi
 
 ```
 src/
-  core.ts          dataset, SQLite schema, auth, guardrails, search/menu/cart/preview/orders, simulator, usual order
+  core.ts          dataset, SQLite schema, auth, guardrails, search/menu/cart/preview/orders, simulator, usual order, city browse, group orders
+  weather.ts       Open-Meteo current weather (server-side, per-city cache, fail-open) + condition labels, headlines, dish ideas
   tools.ts         8 tool definitions (Zod input/output schemas + handlers) shared by MCP and the agent
   mcp-http.ts      /mcp — stateless Streamable HTTP, one server per authenticated request
   planner.ts       deterministic NLU: dish tokens, cuisine, diet/spice/price/ETA/qty, Hinglish cues, vague detection
-  agent.ts         router: confirmations, offers, usual, tracking, profile/cart commands, aggregator
+  agent.ts         router: confirmations, offers, usual, tracking, profile/cart commands, weather greeting line, aggregator
   agent-shared.ts  chat result types, in-memory sessions, reply formatting, alternatives, preview finalisation
   agent-order.ts   ordering flow, refusal explanations, blockedRelatives, closest-match preview, swaps, LLM turn
   llm.ts           optional OpenAI-compatible streaming tool loop (never gets place_order)
-  app.ts           Express 5 app: REST API, chat JSON + SSE, orders SSE, /mcp mount, security headers, rate limits
+  app.ts           Express 5 app: REST API (incl. city browse + group routes), chat JSON + SSE, orders SSE, /mcp mount, /g/:token, security headers, rate limits
   server.ts        entry point (PORT/HOST, graceful shutdown)
 public/
-  index.html       landing page + chat app shell + modals (auth, profile, MCP)
-  styles.css       receipt-paper design system (dark forest green, cream paper, marigold accent)
-  app.js           chat streaming, SSE tracker, cart/preview rail, modals, voice, quick replies
+  index.html       landing page + chat app shell + modals (auth, profile, MCP, group, browse) + invite banner
+  styles.css       receipt-paper design system (dark forest green, cream paper, marigold accent) + weather chips, group/browse modals
+  app.js           chat streaming, SSE tracker, cart/preview rail, discover card, group/browse modals, invite flow, weather chips, voice, quick replies
   fonts/           self-hosted Bricolage Grotesque, Mukta, DM Mono (OFL) — no third-party requests
 data/
   restaurants.json 120 restaurants (6 cities, 6 cuisines; 8 descriptions carry planted injections)
   dishes.json      3000 dishes with price, spice, diet flags, allergens (empty = none of the 7 tracked declared; inconsistent metadata fails closed), prep time, rating
   intents.json     40 evaluation intents with profiles, expectations
 test/
-  guardrails.test.ts, api.test.ts, mcp.test.ts     (53 tests)
+  guardrails.test.ts, api.test.ts, groups.test.ts, llm.test.ts, mcp.test.ts     (70 tests)
 eval.ts / eval-results.md / eval-results.json      end-to-end eval harness and its latest output
 scripts/           check-node.mjs (version guard), smoke.mjs, scenarios.mjs
 Dockerfile · render.yaml · .github/workflows/ci.yml · .env.example · ARCHITECTURE.md

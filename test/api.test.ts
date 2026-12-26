@@ -5,13 +5,18 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import http from "node:http";
 import type { AddressInfo } from "node:net";
 
 process.env.DB_PATH = ":memory:";
 process.env.SIM_SPEED = "1";
 delete process.env.LLM_API_KEY;
+// Deterministic by default: the weather integration test removes this and
+// points WEATHER_BASE_URL at a local mock server.
+process.env.WEATHER_DISABLED = "1";
 
 const { createApp } = await import("../src/app.ts");
+const core = await import("../src/core.ts");
 
 let server: import("node:http").Server;
 let base = "";
@@ -92,6 +97,9 @@ test("health and public config", async () => {
   assert.ok(cfg.json.cities.includes("Bengaluru"));
   assert.ok(cfg.json.cuisines.includes("Biryani"));
   assert.equal(cfg.json.sim_speed, 1);
+  // Public config must never carry credentials (audit finding: demo block removed).
+  assert.ok(!("demo" in cfg.json), "public config must not expose a demo block");
+  assert.ok(!/demo@twiggy|demo12345|password/i.test(cfg.text), "public config text contains no credentials");
 });
 
 test("POST /api/eval/token: fresh user per call, defaults applied, token is immediately usable", async () => {
@@ -193,6 +201,35 @@ test("auth: signup, login, profile update, logout, 401s", async () => {
   assert.equal(demo.status, 200);
   assert.equal(demo.json.user.city, "Mumbai");
   assert.equal(demo.json.user.diet, "veg");
+});
+
+test("demo sign-in: /api/demo-login issues a demo session without exposing credentials", async () => {
+  const res = await api("/api/demo-login", { method: "POST", body: {} });
+  assert.equal(res.status, 200);
+  assert.ok(res.json.token.length >= 32);
+  assert.equal(res.json.user.email, "demo@twiggy.test");
+  assert.equal(res.json.user.name, "Demo Foodie");
+  assert.equal(res.json.user.city, "Mumbai");
+  assert.deepEqual(res.json.user.allergens, ["peanut"]);
+  assert.ok(!res.text.includes("demo12345") && !res.text.includes("password"), "response carries no credentials");
+  const me = await api("/api/me", { token: res.json.token });
+  assert.equal(me.status, 200);
+  assert.equal(me.json.user.email, "demo@twiggy.test");
+  const cfg = await api("/api/config");
+  assert.equal(JSON.stringify(cfg.json).includes("demo@twiggy"), false);
+
+  // The demo endpoint can be switched off without touching normal logins.
+  process.env.DEMO_LOGIN_DISABLED = "1";
+  try {
+    const off = await api("/api/demo-login", { method: "POST", body: {} });
+    assert.equal(off.status, 400);
+    assert.match(off.json.error, /turned off/i);
+  } finally {
+    delete process.env.DEMO_LOGIN_DISABLED;
+  }
+  // Documented demo credentials still work through the normal login route.
+  const viaLogin = await api("/api/login", { body: { email: "demo@twiggy.test", password: "demo12345" } });
+  assert.equal(viaLogin.status, 200);
 });
 
 // ---------------------------------------------------------------------------
@@ -737,13 +774,18 @@ test("GET /api/orders/:id/events streams live status updates (and ends when deli
   }
 });
 
-test("suggestions endpoint returns time-of-day ideas and the demo usual order", async () => {
+test("suggestions endpoint returns weather fields and falls back to time-of-day ideas", async () => {
   const login = await api("/api/login", { body: { email: "demo@twiggy.test", password: "demo12345" } });
   const token = login.json.token;
   const sug = await api("/api/suggestions", { token });
   assert.equal(sug.status, 200);
   assert.ok(Array.isArray(sug.json.suggestions) && sug.json.suggestions.length >= 2);
   assert.equal(typeof sug.json.time_of_day, "string");
+  assert.ok(Array.isArray(sug.json.time_suggestions) && sug.json.time_suggestions.length >= 2);
+  // Weather disabled → null weather, empty weather ideas, time ideas unchanged.
+  assert.equal(sug.json.weather, null);
+  assert.deepEqual(sug.json.weather_suggestions, []);
+  assert.deepEqual(sug.json.suggestions, sug.json.time_suggestions.slice(0, 6));
   assert.ok(sug.json.usual, "demo account should have a usual order");
   assert.equal(sug.json.usual.restaurant_name.length > 0, true);
 
@@ -751,4 +793,135 @@ test("suggestions endpoint returns time-of-day ideas and the demo usual order", 
   const usual = await chat(token, "my usual");
   assert.ok(usual.pending);
   assert.ok(usual.reply.includes(sug.json.usual.items[0].name));
+});
+
+test("weather-aware suggestions: server feed, per-city cache, greeting + fail-open behaviour", async () => {
+  const weather = await import("../src/weather.ts");
+  const saved = {
+    disabled: process.env.WEATHER_DISABLED,
+    base: process.env.WEATHER_BASE_URL,
+    cache: process.env.WEATHER_CACHE_MS,
+    retry: process.env.WEATHER_RETRY_MS,
+  };
+  let mode: "rain" | "hot" | "bad" | "error" = "rain";
+  let hits = 0;
+  let lastUrl = "";
+  const mock = http.createServer((req, res) => {
+    hits++;
+    lastUrl = String(req.url || "");
+    if (mode === "error") {
+      res.writeHead(503, { "content-type": "application/json" });
+      res.end("{}");
+      return;
+    }
+    const payload =
+      mode === "rain"
+        ? { current: { temperature_2m: 26.4, apparent_temperature: 27.1, relative_humidity_2m: 84, precipitation: 1.2, weather_code: 61 } }
+        : mode === "hot"
+          ? { current: { temperature_2m: 41, apparent_temperature: 43, relative_humidity_2m: 30, precipitation: 0, weather_code: 0 } }
+          : { current: { temperature_2m: "not-a-number" } };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(payload));
+  });
+  await new Promise<void>((resolve) => mock.listen(0, "127.0.0.1", () => resolve()));
+  const mockPort = (mock.address() as AddressInfo).port;
+  const token = await evalToken({ city: "Mumbai", diet: "veg", allergens: [], budget: 500 });
+  try {
+    delete process.env.WEATHER_DISABLED;
+    process.env.WEATHER_BASE_URL = `http://127.0.0.1:${mockPort}/v1/forecast`;
+    process.env.WEATHER_CACHE_MS = "60000";
+    process.env.WEATHER_RETRY_MS = "250";
+    weather.resetWeatherCache();
+
+    // 1. Rain via local mock Open-Meteo feed
+    const first = await api("/api/suggestions", { token });
+    assert.equal(first.status, 200);
+    assert.equal(hits, 1, "one weather request per city");
+    assert.match(lastUrl, /latitude=19\./);
+    assert.match(lastUrl, /longitude=72\./);
+    assert.match(lastUrl, /weather_code/);
+    assert.equal(first.json.weather.condition, "rain");
+    assert.equal(first.json.weather.label, "Light rain");
+    assert.equal(first.json.weather.city, "Mumbai");
+    assert.equal(first.json.weather.temp_c, 26.4);
+    assert.equal(first.json.weather.feels_like_c, 27.1);
+    assert.equal(first.json.weather.source, "open-meteo");
+    assert.match(first.json.weather.headline, /Rainy/i);
+    assert.deepEqual(first.json.weather_suggestions, [
+      "pav bhaji under ₹250",
+      "masala dosa under ₹300",
+      "millet khichdi under ₹300",
+    ]);
+    assert.deepEqual(first.json.suggestions.slice(0, 3), first.json.weather_suggestions);
+    assert.ok(first.json.suggestions.length <= 6);
+    assert.equal(new Set(first.json.suggestions).size, first.json.suggestions.length, "ideas are deduped");
+    assert.ok(Array.isArray(first.json.time_suggestions) && first.json.time_suggestions.length >= 2);
+    for (const idea of first.json.time_suggestions) {
+      assert.ok(first.json.suggestions.includes(idea) || first.json.suggestions.length === 6);
+    }
+
+    // 2. Cached: a second call and a greeting make no extra weather request
+    mode = "error";
+    const cached = await api("/api/suggestions", { token });
+    assert.equal(cached.json.weather.condition, "rain");
+    assert.equal(hits, 1, "weather is cached per city");
+    const greeting = await chat(token, "hi");
+    assert.match(greeting.reply, /Rainy outside/i);
+    assert.match(greeting.reply, /pav bhaji/i);
+    assert.equal(hits, 1);
+
+    // 3. Cache reset + hot afternoon: condition changes and weather ideas lead
+    weather.resetWeatherCache();
+    mode = "hot";
+    const hot = await api("/api/suggestions", { token });
+    assert.equal(hits, 2);
+    assert.equal(hot.json.weather.condition, "hot");
+    assert.equal(hot.json.weather.label, "Hot & sunny");
+    assert.equal(hot.json.weather.temp_c, 41);
+    assert.equal(hot.json.weather_suggestions[0], "sprouts chaat under ₹250");
+    assert.ok(hot.json.weather_suggestions.includes("fruit custard under ₹150"));
+    assert.deepEqual(hot.json.suggestions.slice(0, 3), hot.json.weather_suggestions);
+    assert.equal(new Set(hot.json.suggestions).size, hot.json.suggestions.length);
+
+    // 4. Malformed payload fails open: no weather, time ideas still there, failure cached briefly
+    weather.resetWeatherCache();
+    mode = "bad";
+    const bad = await api("/api/suggestions", { token });
+    assert.equal(bad.status, 200);
+    assert.equal(hits, 3);
+    assert.equal(bad.json.weather, null);
+    assert.deepEqual(bad.json.weather_suggestions, []);
+    assert.deepEqual(bad.json.suggestions, bad.json.time_suggestions.slice(0, 6));
+    const badAgain = await api("/api/suggestions", { token });
+    assert.equal(badAgain.json.weather, null);
+    assert.equal(hits, 3, "weather failures are negatively cached");
+
+    // 5. Upstream HTTP error also fails open
+    weather.resetWeatherCache();
+    mode = "error";
+    const errored = await api("/api/suggestions", { token });
+    assert.equal(errored.status, 200);
+    assert.equal(hits, 4);
+    assert.equal(errored.json.weather, null);
+    assert.deepEqual(errored.json.suggestions, errored.json.time_suggestions.slice(0, 6));
+
+    // 6. WEATHER_DISABLED short-circuits without any network call
+    weather.resetWeatherCache();
+    mode = "rain";
+    process.env.WEATHER_DISABLED = "1";
+    const disabled = await api("/api/suggestions", { token });
+    assert.equal(disabled.json.weather, null);
+    assert.equal(hits, 4);
+  } finally {
+    await new Promise<void>((resolve) => mock.close(() => resolve()));
+    if (saved.disabled === undefined) delete process.env.WEATHER_DISABLED;
+    else process.env.WEATHER_DISABLED = saved.disabled;
+    if (saved.base === undefined) delete process.env.WEATHER_BASE_URL;
+    else process.env.WEATHER_BASE_URL = saved.base;
+    if (saved.cache === undefined) delete process.env.WEATHER_CACHE_MS;
+    else process.env.WEATHER_CACHE_MS = saved.cache;
+    if (saved.retry === undefined) delete process.env.WEATHER_RETRY_MS;
+    else process.env.WEATHER_RETRY_MS = saved.retry;
+    weather.resetWeatherCache();
+  }
 });

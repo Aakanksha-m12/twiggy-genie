@@ -495,6 +495,45 @@ CREATE TABLE IF NOT EXISTS orders (
   cancelled_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id, created_at);
+CREATE TABLE IF NOT EXISTS group_orders (
+  id TEXT PRIMARY KEY,
+  share_token_hash TEXT UNIQUE NOT NULL,
+  host_user_id TEXT NOT NULL,
+  restaurant_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  order_id TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  closed_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_group_orders_host ON group_orders(host_user_id, created_at);
+CREATE TABLE IF NOT EXISTS group_participants (
+  group_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  joined_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS idx_group_participants_user ON group_participants(user_id, joined_at);
+CREATE TABLE IF NOT EXISTS group_items (
+  group_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  dish_id TEXT NOT NULL,
+  qty INTEGER NOT NULL,
+  added_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, user_id, dish_id)
+);
+CREATE TABLE IF NOT EXISTS group_previews (
+  id TEXT PRIMARY KEY,
+  group_id TEXT NOT NULL,
+  host_user_id TEXT NOT NULL,
+  items_hash TEXT NOT NULL,
+  total INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  used INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_group_previews_group ON group_previews(group_id);
 `);
 
 function q<T = any>(sql: string, ...params: any[]): T[] {
@@ -1001,6 +1040,23 @@ export function getMenu(user: User, restaurantId: string) {
   return { ...publicRestaurant(r), dishes: list };
 }
 
+/**
+ * Every open restaurant in the user's city, without filtering by the user's
+ * diet/allergens. Used by the app's "all open restaurants in my city" list and
+ * by group-order hosts choosing a kitchen (friends may have other diets; each
+ * person's dishes are still checked against their own profile at add time).
+ */
+export function listOpenCityRestaurants(user: User) {
+  const list = restaurants
+    .filter((r) => r.city === user.city && r.is_open)
+    .map((r) => ({
+      ...publicRestaurant(r),
+      menu_count: getRestaurantDishes(r.id).length,
+    }))
+    .sort((a, b) => b.rating - a.rating || a.name.localeCompare(b.name));
+  return { city: user.city, count: list.length, restaurants: list };
+}
+
 // ---------------------------------------------------------------------------
 // Cart
 // ---------------------------------------------------------------------------
@@ -1437,11 +1493,685 @@ export function getUsualOrder(user: User): UsualOrder | null {
 }
 
 // ---------------------------------------------------------------------------
+// Group orders: shared link, friends add items, host previews & places
+// ---------------------------------------------------------------------------
+//
+// Design:
+//  - The host picks one open restaurant in their city and gets an unguessable
+//    invite link (/g/<token>); only a SHA-256 hash of the token is stored.
+//  - Signed-in friends join with the link and add dishes to their own lines.
+//    Every item is checked against the diet/allergens of the person it is for
+//    (fail-closed allergens), only that restaurant's menu is accepted, and the
+//    combined total must stay within the host's budget.
+//  - Only the host can preview/place: a single-use confirmation id bound to
+//    the host and the exact group basket, plus the same > ₹2,000 second-confirm
+//    rule as single-user orders. Placement creates a normal order owned by the
+//    host, so tracking/cancelling reuse the existing order simulator.
+// ---------------------------------------------------------------------------
+
+export const GROUP_MAX_PARTICIPANTS = 12;
+
+export function groupTtlMs(): number {
+  const n = Number(process.env.GROUP_TTL_MS);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 7 * 24 * 60 * 60 * 1000) : 24 * 60 * 60 * 1000;
+}
+
+export type GroupStatus = "open" | "placed" | "cancelled" | "expired";
+
+export interface GroupParticipantView {
+  /** User id (only revealed to the host and to the participant themself). */
+  id: string;
+  name: string;
+  is_host: boolean;
+  is_you: boolean;
+  items: CartItemView[];
+  subtotal: number;
+  item_count: number;
+}
+
+export interface GroupView {
+  id: string;
+  status: GroupStatus;
+  restaurant_id: string;
+  restaurant: ReturnType<typeof publicRestaurant>;
+  host: { id: string; name: string; is_you: boolean };
+  is_host: boolean;
+  participants: GroupParticipantView[];
+  items: CartItemView[];
+  total: number;
+  budget: number;
+  remaining: number;
+  item_count: number;
+  eta: number | null;
+  expires_at: string;
+  expires_in_seconds: number;
+  created_at: string;
+  you: { joined: boolean; is_host: boolean; subtotal: number; item_count: number };
+  order: OrderView | null;
+}
+
+export interface GroupPreviewView extends GroupView {
+  confirmation_id: string;
+  high_value: boolean;
+  confirmation_expires_in_seconds: number;
+}
+
+interface RawGroupItemRow {
+  user_id: string;
+  dish_id: string;
+  qty: number;
+  added_at: number;
+}
+
+function rawGroupItems(groupId: string): RawGroupItemRow[] {
+  return q(
+    "SELECT user_id, dish_id, qty, added_at FROM group_items WHERE group_id=? ORDER BY added_at ASC, dish_id ASC",
+    groupId
+  ).map((row: any) => ({
+    user_id: String(row.user_id),
+    dish_id: String(row.dish_id),
+    qty: Number(row.qty),
+    added_at: Number(row.added_at),
+  }));
+}
+
+function combinedGroupItems(rows: RawGroupItemRow[]): CartItemView[] {
+  const totals = new Map<string, RawCartRow>();
+  for (const row of rows) {
+    const current = totals.get(row.dish_id);
+    if (current) current.qty += row.qty;
+    else totals.set(row.dish_id, { dish_id: row.dish_id, qty: row.qty });
+  }
+  return cartItems([...totals.values()]);
+}
+
+function groupStatusOf(row: any): GroupStatus {
+  const stored = String(row?.status ?? "open");
+  if (stored === "placed" || stored === "cancelled") return stored;
+  if (Number(row?.expires_at) <= Date.now()) return "expired";
+  return "open";
+}
+
+function groupDisplayName(u: Pick<User, "name"> | undefined): string {
+  const raw = String(u?.name ?? "").trim();
+  if (!raw || /^twiggy user$/i.test(raw)) return "Guest";
+  return raw.split(/\s+/)[0].slice(0, 24);
+}
+
+function groupRow(groupId: string): any {
+  const row = q1("SELECT * FROM group_orders WHERE id=?", String(groupId ?? "").trim());
+  if (!row) fail("Group order not found.");
+  return row;
+}
+
+function groupHostRow(host: User, groupId: string): any {
+  const row = groupRow(groupId);
+  if (String(row.host_user_id) !== host.id) fail("Only the group host can do that.");
+  return row;
+}
+
+function isGroupParticipant(groupId: string, userId: string): boolean {
+  return Boolean(q1("SELECT 1 AS x FROM group_participants WHERE group_id=? AND user_id=?", groupId, userId));
+}
+
+function groupMemberRow(user: User, groupId: string): any {
+  const row = groupRow(groupId);
+  if (!isGroupParticipant(String(row.id), user.id)) fail("You're not part of this group order.");
+  return row;
+}
+
+function cleanupOldGroups(): void {
+  const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const stale = q(
+    "SELECT id FROM group_orders WHERE (status != 'open' OR expires_at < ?) AND created_at < ?",
+    cutoff,
+    cutoff
+  );
+  for (const row of stale) {
+    const id = String(row.id);
+    try {
+      run("DELETE FROM group_previews WHERE group_id=?", id);
+      run("DELETE FROM group_items WHERE group_id=?", id);
+      run("DELETE FROM group_participants WHERE group_id=?", id);
+      run("DELETE FROM group_orders WHERE id=?", id);
+    } catch {
+      /* best-effort cleanup */
+    }
+  }
+}
+
+function groupView(viewer: User, row: any): GroupView {
+  const groupId = String(row.id);
+  const restaurant = R.get(String(row.restaurant_id));
+  const host = getUser(String(row.host_user_id));
+  const viewerIsHost = String(row.host_user_id) === viewer.id;
+  const status = groupStatusOf(row);
+  const rows = rawGroupItems(groupId);
+  const memberRows = q(
+    "SELECT user_id, joined_at FROM group_participants WHERE group_id=? ORDER BY joined_at ASC, user_id ASC",
+    groupId
+  );
+  const participants: GroupParticipantView[] = [];
+  let youJoined = false;
+  let youSubtotal = 0;
+  let youCount = 0;
+  for (const member of memberRows) {
+    const uid = String(member.user_id);
+    const u = getUser(uid);
+    const mine = rows.filter((r) => r.user_id === uid);
+    const mineItems = cartItems(mine);
+    const subtotal = mineItems.reduce((s, i) => s + i.line_total, 0);
+    const itemCount = mineItems.reduce((s, i) => s + i.qty, 0);
+    const isYou = uid === viewer.id;
+    if (isYou) {
+      youJoined = true;
+      youSubtotal = subtotal;
+      youCount = itemCount;
+    }
+    participants.push({
+      id: isYou || viewerIsHost ? uid : "",
+      name: isYou ? "You" : groupDisplayName(u),
+      is_host: uid === String(row.host_user_id),
+      is_you: isYou,
+      items: mineItems,
+      subtotal,
+      item_count: itemCount,
+    });
+  }
+
+  const items = combinedGroupItems(rows);
+  const total = items.reduce((s, i) => s + i.line_total, 0);
+  const itemCount = items.reduce((s, i) => s + i.qty, 0);
+  const budget = host ? host.budget : viewer.budget;
+  let eta: number | null = null;
+  if (items.length && restaurant && restaurant.is_open && host) {
+    const prep = Math.max(...items.map((i) => D.get(i.dish_id)?.prep_minutes ?? 0));
+    eta = etaMinutes(host, restaurant, prep);
+  }
+  let order: OrderView | null = null;
+  if (row.order_id && host) {
+    try {
+      order = trackOrder(host, String(row.order_id));
+    } catch {
+      order = null;
+    }
+  }
+  const expiresMs = Number(row.expires_at) || 0;
+  return {
+    id: groupId,
+    status,
+    restaurant_id: String(row.restaurant_id),
+    restaurant: restaurant
+      ? publicRestaurant(restaurant)
+      : { id: String(row.restaurant_id), name: "Restaurant", city: "", cuisine: "", rating: 0, is_open: false, price_band: 0, open_hours: "" },
+    host: { id: viewerIsHost ? String(row.host_user_id) : "", name: groupDisplayName(host), is_you: viewerIsHost },
+    is_host: viewerIsHost,
+    participants,
+    items,
+    total,
+    budget,
+    remaining: budget - total,
+    item_count: itemCount,
+    eta,
+    expires_at: new Date(expiresMs).toISOString(),
+    expires_in_seconds: Math.max(0, Math.round((expiresMs - Date.now()) / 1000)),
+    created_at: new Date(Number(row.created_at)).toISOString(),
+    you: { joined: youJoined, is_host: viewerIsHost, subtotal: youSubtotal, item_count: youCount },
+    order,
+  };
+}
+
+/** Host starts a group order at one open restaurant in their city. Returns the one-time invite link. */
+export function createGroupOrder(
+  host: User,
+  restaurantId: string
+): { group: GroupView; share_path: string } {
+  const rid = String(restaurantId ?? "").trim().toUpperCase();
+  if (!rid) fail("restaurant_id is required.");
+  const restaurant = R.get(rid) ?? fail(`Unknown restaurant: ${restaurantId}`);
+  if (!restaurant.is_open) fail(`${restaurant.name} is closed right now and can't take group orders.`);
+  if (restaurant.city !== host.city) {
+    fail(`${restaurant.name} is in ${restaurant.city}. Group orders deliver to you in ${host.city}, so pick a ${host.city} restaurant.`);
+  }
+  const id = `grp_${randomBytes(8).toString("hex")}`;
+  const token = randomBytes(24).toString("hex");
+  const now = Date.now();
+  const expiresAt = now + groupTtlMs();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    run(
+      "INSERT INTO group_orders(id,share_token_hash,host_user_id,restaurant_id,status,order_id,created_at,expires_at,closed_at) VALUES(?,?,?,?,?,?,?,?,?)",
+      id,
+      sha256(token),
+      host.id,
+      rid,
+      "open",
+      null,
+      now,
+      expiresAt,
+      null
+    );
+    run("INSERT INTO group_participants(group_id,user_id,joined_at) VALUES(?,?,?)", id, host.id, now);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  cleanupOldGroups();
+  return { group: groupView(host, groupRow(id)), share_path: `/g/${token}` };
+}
+
+/** Host rotates the invite token: old links stop working, a fresh link is returned. */
+export function rotateGroupInvite(host: User, groupId: string): { share_path: string } {
+  const row = groupHostRow(host, groupId);
+  const status = groupStatusOf(row);
+  if (status !== "open") {
+    fail(
+      status === "expired"
+        ? "This group order has expired. Start a new one."
+        : status === "placed"
+          ? "This group order has already been placed."
+          : "This group order was cancelled."
+    );
+  }
+  const token = randomBytes(24).toString("hex");
+  run("UPDATE group_orders SET share_token_hash=? WHERE id=?", sha256(token), row.id);
+  return { share_path: `/g/${token}` };
+}
+
+function groupByToken(token: string): any {
+  const raw = String(token ?? "").trim().toLowerCase();
+  if (!/^[a-f0-9]{32,128}$/.test(raw)) fail("This group invite link is invalid or has expired.");
+  const row = q1("SELECT * FROM group_orders WHERE share_token_hash=?", sha256(raw));
+  if (!row) fail("This group invite link is invalid or has expired.");
+  return row;
+}
+
+/** What an invite link points at (does not join). */
+export function inspectGroupInvite(user: User, token: string): GroupView {
+  return groupView(user, groupByToken(token));
+}
+
+/** Joins the signed-in user to the group behind an invite link (idempotent). */
+export function joinGroupOrder(user: User, token: string): GroupView {
+  const row = groupByToken(token);
+  const status = groupStatusOf(row);
+  if (status === "expired") fail("This group order has expired. Ask the host to share a new one.");
+  if (status === "placed") fail("This group order has already been placed.");
+  if (status === "cancelled") fail("This group order was cancelled.");
+  if (!isGroupParticipant(String(row.id), user.id)) {
+    const countRow = q1("SELECT COUNT(*) AS n FROM group_participants WHERE group_id=?", row.id);
+    if ((Number(countRow?.n) || 0) >= GROUP_MAX_PARTICIPANTS) {
+      fail(`This group is full — it already has ${GROUP_MAX_PARTICIPANTS} people.`);
+    }
+    run(
+      "INSERT OR IGNORE INTO group_participants(group_id,user_id,joined_at) VALUES(?,?,?)",
+      row.id,
+      user.id,
+      Date.now()
+    );
+  }
+  return groupView(user, row);
+}
+
+/** Group detail for any member (host or participant). */
+export function getGroupOrder(user: User, groupId: string): GroupView {
+  const row = groupMemberRow(user, groupId);
+  return groupView(user, row);
+}
+
+/** Groups the user hosts or joined, newest first. */
+export function listGroupOrders(user: User, limit: number = 10): GroupView[] {
+  cleanupOldGroups();
+  const rows = q(
+    `SELECT g.* FROM group_orders g
+     JOIN group_participants p ON p.group_id = g.id
+     WHERE p.user_id = ?
+     ORDER BY g.created_at DESC LIMIT ?`,
+    user.id,
+    Math.max(1, Math.min(20, Math.round(Number(limit) || 10)))
+  );
+  return rows.map((row: any) => groupView(user, row));
+}
+
+/**
+ * The group restaurant's menu, marked allowed/blocked for the requesting
+ * participant: their own diet + allergens, plus whether one more of the dish
+ * still fits the host's budget alongside everyone else's items.
+ */
+export function getGroupMenu(user: User, groupId: string) {
+  const row = groupMemberRow(user, groupId);
+  const status = groupStatusOf(row);
+  if (status === "expired") fail("This group order has expired. Ask the host to share a new one.");
+  if (status === "placed") fail("This group order has already been placed.");
+  if (status === "cancelled") fail("This group order was cancelled.");
+  const restaurant = R.get(String(row.restaurant_id)) ?? fail("This group's restaurant is no longer available.");
+  const host = getUser(String(row.host_user_id)) ?? fail("The host account no longer exists.");
+  const rows = rawGroupItems(String(row.id));
+  const priceOf = (dishId: string) => D.get(dishId)?.price ?? 0;
+  const otherTotal = rows.filter((r) => r.user_id !== user.id).reduce((s, r) => s + priceOf(r.dish_id) * r.qty, 0);
+  const myRows = rows.filter((r) => r.user_id === user.id);
+  const dishes: DishView[] = getRestaurantDishes(restaurant.id).map((d) => {
+    const view = dishView(user, restaurant, d);
+    let reason = "";
+    if (!restaurant.is_open) {
+      reason = "Restaurant is closed.";
+    } else {
+      const v = violation(user, d);
+      const myOtherTotal = myRows
+        .filter((r) => r.dish_id !== d.id)
+        .reduce((s, r) => s + priceOf(r.dish_id) * r.qty, 0);
+      if (v) reason = v;
+      else if (otherTotal + myOtherTotal + d.price > host.budget) {
+        reason = `This would push the group total over the host's ₹${host.budget} budget.`;
+      }
+    }
+    return { ...view, allowed: reason === "", reason };
+  });
+  return {
+    group_id: String(row.id),
+    ...publicRestaurant(restaurant),
+    host_budget: host.budget,
+    dishes,
+  };
+}
+
+function openGroupForMember(user: User, groupId: string): { row: any; host: User; restaurant: Restaurant } {
+  const row = groupMemberRow(user, groupId);
+  const status = groupStatusOf(row);
+  if (status === "expired") fail("This group order has expired. Ask the host to share a new one.");
+  if (status === "placed") fail("This group order has already been placed.");
+  if (status === "cancelled") fail("This group order was cancelled.");
+  const host = getUser(String(row.host_user_id)) ?? fail("The host account no longer exists.");
+  const restaurant = R.get(String(row.restaurant_id)) ?? fail("This group's restaurant is no longer available.");
+  return { row, host, restaurant };
+}
+
+/** Any real change to the basket makes earlier group previews unusable. */
+function invalidateGroupPreviews(groupId: string): void {
+  run("UPDATE group_previews SET used=1 WHERE group_id=? AND used=0", groupId);
+}
+
+/** Resolves whose item is being changed: yourself, or (host only) another participant. */
+function groupTarget(user: User, row: any, participantId?: unknown): User {
+  const requested = String(participantId ?? "").trim();
+  const targetId = requested || user.id;
+  if (targetId !== user.id && String(row.host_user_id) !== user.id) {
+    fail("Only the group host can change someone else's items.");
+  }
+  if (!isGroupParticipant(String(row.id), targetId)) fail("That person isn't part of this group order.");
+  return getUser(targetId) ?? fail("That person's account no longer exists.");
+}
+
+/**
+ * Adds/updates a dish for the signed-in participant (or, for the host, for the
+ * participant named by participantId). quantity is the new total for that
+ * person's line; 0 removes it. Guardrails run for the eater, not the caller.
+ */
+export function setGroupItem(
+  user: User,
+  groupId: string,
+  dishId: string,
+  quantity: number = 1,
+  participantId?: string
+): GroupView {
+  const { row, host, restaurant } = openGroupForMember(user, groupId);
+  const target = groupTarget(user, row, participantId);
+  const d = getDish(String(dishId ?? "").trim()) ?? fail(`Unknown dish: ${dishId}`);
+  if (d.restaurant_id !== restaurant.id) {
+    fail(`${d.name} isn't on ${restaurant.name}'s menu. This group order is only from ${restaurant.name}.`);
+  }
+  const qty = Number(quantity);
+  if (!Number.isInteger(qty) || qty < 0 || qty > 20) {
+    fail("Quantity must be a whole number between 0 and 20.");
+  }
+  if (qty === 0) {
+    const removed = db
+      .prepare("DELETE FROM group_items WHERE group_id=? AND user_id=? AND dish_id=?")
+      .run(row.id, target.id, d.id);
+    if (Number(removed.changes) > 0) invalidateGroupPreviews(String(row.id));
+    return groupView(user, row);
+  }
+  if (!restaurant.is_open) fail(`${restaurant.name} is closed right now and can't take group orders.`);
+  const v = violation(target, d);
+  if (v) {
+    const forOther = target.id !== user.id;
+    fail(forOther ? `${groupDisplayName(target)} can't have ${d.name}: ${v}` : v);
+  }
+  const existing = rawGroupItems(String(row.id));
+  let projected = 0;
+  let replaced = false;
+  for (const item of existing) {
+    if (item.user_id === target.id && item.dish_id === d.id) {
+      projected += qty * d.price;
+      replaced = true;
+    } else {
+      projected += (D.get(item.dish_id)?.price ?? 0) * item.qty;
+    }
+  }
+  if (!replaced) projected += qty * d.price;
+  if (projected > host.budget) {
+    fail(`That would make the group total ₹${projected}, above the host's budget of ₹${host.budget}. Remove or lower something first.`);
+  }
+  const prior = existing.find((item) => item.user_id === target.id && item.dish_id === d.id);
+  if (prior && prior.qty === qty) return groupView(user, row);
+  const now = Date.now();
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    run(
+      "INSERT INTO group_items(group_id,user_id,dish_id,qty,added_at,updated_at) VALUES(?,?,?,?,?,?) ON CONFLICT(group_id,user_id,dish_id) DO UPDATE SET qty=excluded.qty, updated_at=excluded.updated_at",
+      row.id,
+      target.id,
+      d.id,
+      qty,
+      now,
+      now
+    );
+    invalidateGroupPreviews(String(row.id));
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return groupView(user, row);
+}
+
+/** Removes one dish from a participant's lines (host may pass participantId); absent dishes are idempotent. */
+export function removeGroupItem(user: User, groupId: string, dishId: string, participantId?: string): GroupView {
+  const { row } = openGroupForMember(user, groupId);
+  const target = groupTarget(user, row, participantId);
+  const removed = db
+    .prepare("DELETE FROM group_items WHERE group_id=? AND user_id=? AND dish_id=?")
+    .run(row.id, target.id, String(dishId ?? "").trim());
+  if (Number(removed.changes) > 0) invalidateGroupPreviews(String(row.id));
+  return groupView(user, row);
+}
+
+/** Host cancels the group without ordering (idempotent). */
+export function cancelGroupOrder(host: User, groupId: string): GroupView {
+  const row = groupHostRow(host, groupId);
+  const status = groupStatusOf(row);
+  if (status === "placed") fail("This group order has already been placed. Cancel the order from tracking instead.");
+  if (status === "cancelled") return groupView(host, row);
+  if (status === "expired") fail("This group order has already expired.");
+  run("UPDATE group_orders SET status='cancelled', closed_at=? WHERE id=? AND status='open'", Date.now(), row.id);
+  return groupView(host, groupRow(row.id));
+}
+
+function groupHash(rows: RawGroupItemRow[]): string {
+  const canonical = rows
+    .map((r) => ({ user_id: r.user_id, dish_id: r.dish_id, qty: r.qty }))
+    .sort((a, b) => a.user_id.localeCompare(b.user_id) || a.dish_id.localeCompare(b.dish_id));
+  return sha256(JSON.stringify(canonical));
+}
+
+interface CheckedGroup {
+  rows: RawGroupItemRow[];
+  items: CartItemView[];
+  restaurant: Restaurant;
+  host: User;
+  total: number;
+  prep: number;
+  eta: number;
+}
+
+/** Re-checks the whole group basket in code at preview and place time. */
+function checkGroupForOrder(row: any): CheckedGroup {
+  const groupId = String(row.id);
+  const status = groupStatusOf(row);
+  if (status === "expired") fail("This group order has expired. Ask the host to start a new one.");
+  if (status === "placed") fail("This group order has already been placed.");
+  if (status === "cancelled") fail("This group order was cancelled.");
+  const host = getUser(String(row.host_user_id)) ?? fail("The host account no longer exists.");
+  const restaurant = R.get(String(row.restaurant_id)) ?? fail("This group's restaurant is no longer available.");
+  if (!restaurant.is_open) fail(`${restaurant.name} is closed right now and can't take orders.`);
+
+  const rows = rawGroupItems(groupId);
+  if (!rows.length) fail("The group basket is empty. Add a dish first.");
+  const participants = new Map<string, User>();
+  for (const item of rows) {
+    if (!Number.isInteger(item.qty) || item.qty < 1 || item.qty > 20) {
+      fail("The group basket contains an invalid quantity.");
+    }
+    const d = D.get(item.dish_id) ?? fail("The group basket contains an unknown dish. Remove it and try again.");
+    if (d.restaurant_id !== restaurant.id) fail("The group basket contains a dish from another restaurant.");
+    let participant = participants.get(item.user_id);
+    if (!participant) {
+      participant = getUser(item.user_id) ?? fail("Someone in this group no longer has an account. Remove their items first.");
+      participants.set(item.user_id, participant);
+    }
+    const v = violation(participant, d);
+    if (v) {
+      fail(`${groupDisplayName(participant)}'s item can't be ordered: ${v} Remove or change it before placing.`);
+    }
+  }
+
+  const items = combinedGroupItems(rows);
+  if (items.length !== new Set(rows.map((r) => r.dish_id)).size) {
+    fail("The group basket contains an unknown dish. Remove it and try again.");
+  }
+  const total = items.reduce((s, i) => s + i.line_total, 0);
+  if (total > host.budget) {
+    fail(`Group order total ₹${total} is above the host's budget of ₹${host.budget}. Remove or lower something first.`);
+  }
+  const prep = Math.max(...items.map((i) => D.get(i.dish_id)?.prep_minutes ?? 0));
+  const eta = etaMinutes(host, restaurant, prep);
+  return { rows, items, restaurant, host, total, prep, eta };
+}
+
+/** Host preview of the combined group basket → single-use confirmation id. */
+export function previewGroupOrder(host: User, groupId: string): GroupPreviewView {
+  const row = groupHostRow(host, groupId);
+  const checked = checkGroupForOrder(row);
+  const ttl = previewTtlMs();
+  const id = `cfm_${randomBytes(12).toString("hex")}`;
+  const now = Date.now();
+  run("UPDATE group_previews SET used=1 WHERE group_id=? AND used=0", row.id);
+  run(
+    "INSERT INTO group_previews(id,group_id,host_user_id,items_hash,total,expires_at,used,created_at) VALUES(?,?,?,?,?,?,0,?)",
+    id,
+    row.id,
+    host.id,
+    groupHash(checked.rows),
+    checked.total,
+    now + ttl,
+    now
+  );
+  return {
+    ...groupView(host, row),
+    eta: checked.eta,
+    confirmation_id: id,
+    high_value: checked.total > HIGH_VALUE_LIMIT,
+    confirmation_expires_in_seconds: Math.round(ttl / 1000),
+  };
+}
+
+/**
+ * Host places the group order with a valid, unexpired, single-use confirmation
+ * id that matches the exact current group basket. Above ₹2,000 needs
+ * confirmHighValue = true. The resulting order belongs to the host.
+ */
+export function placeGroupOrder(
+  host: User,
+  groupId: string,
+  confirmationId: string,
+  confirmHighValue: boolean = false
+): OrderView {
+  const row = groupHostRow(host, groupId);
+  const cid = typeof confirmationId === "string" ? confirmationId.trim() : "";
+  if (!cid) fail("Invalid or expired confirmation id. Preview the group order again.");
+  const preview = q1(
+    "SELECT * FROM group_previews WHERE id=? AND group_id=? AND host_user_id=?",
+    cid,
+    row.id,
+    host.id
+  );
+  if (!preview) fail("Invalid or expired confirmation id. Preview the group order again.");
+  if (Number(preview.used) !== 0) fail("This confirmation id was already used. Preview the group order again.");
+  if (Number(preview.expires_at) < Date.now()) fail("Invalid or expired confirmation id. Preview the group order again.");
+
+  const checked = checkGroupForOrder(row);
+  if (groupHash(checked.rows) !== String(preview.items_hash)) {
+    fail("The group basket changed since the preview. Preview the group order again.");
+  }
+  if (checked.total > HIGH_VALUE_LIMIT && confirmHighValue !== true) {
+    fail(
+      `This order total is ₹${checked.total}, above ₹2,000. Confirm the high-value total explicitly, then place it with confirm_high_value: true.`
+    );
+  }
+
+  const orderId = `ord_${randomBytes(8).toString("hex")}`;
+  const now = Date.now();
+  const snapshot: OrderItem[] = checked.items.map((i) => ({
+    dish_id: i.dish_id,
+    name: i.name,
+    qty: i.qty,
+    price: i.price,
+  }));
+
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    run("UPDATE group_previews SET used=1 WHERE group_id=? AND used=0", row.id);
+    run(
+      "INSERT INTO orders(id,user_id,restaurant_id,items,total,prep_minutes,eta_minutes,created_at,cancelled,cancelled_at) VALUES(?,?,?,?,?,?,?,?,0,NULL)",
+      orderId,
+      host.id,
+      checked.restaurant.id,
+      JSON.stringify(snapshot),
+      checked.total,
+      checked.prep,
+      checked.eta,
+      now
+    );
+    const updated = db
+      .prepare("UPDATE group_orders SET status='placed', order_id=?, closed_at=? WHERE id=? AND status='open' AND expires_at>?")
+      .run(orderId, now, row.id, now);
+    if (Number(updated.changes) !== 1) fail("This group order is no longer open. Refresh and try again.");
+    run("DELETE FROM group_items WHERE group_id=?", row.id);
+    db.exec("COMMIT");
+  } catch (err) {
+    db.exec("ROLLBACK");
+    throw err;
+  }
+  return trackOrder(host, orderId);
+}
+
+// ---------------------------------------------------------------------------
 // Demo account (for the web UI and README test login)
 // ---------------------------------------------------------------------------
 
+export const DEMO_EMAIL = "demo@twiggy.test";
+
+/** Signs in the seeded demo diner without exposing its password to clients. */
+export function createDemoSession(): { token: string; user: User } {
+  const row = q1("SELECT * FROM users WHERE email=?", DEMO_EMAIL);
+  const user = row ? mapUser(row) : undefined;
+  if (!user) fail("The demo diner isn't available right now.");
+  return { token: issueToken(user.id), user };
+}
+
 export function seedDemoUser(): void {
-  const email = "demo@twiggy.test";
+  const email = DEMO_EMAIL;
   if (q1("SELECT 1 AS x FROM users WHERE email=?", email)) return;
   let token: string;
   try {
