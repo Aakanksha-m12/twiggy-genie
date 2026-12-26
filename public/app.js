@@ -2416,44 +2416,270 @@
   // MCP modal
   // -------------------------------------------------------------------------
 
+  function isWindowsClient() {
+    const ua = navigator.userAgent || "";
+    return /Windows/i.test(ua) || /Win/i.test(navigator.platform || "");
+  }
+
   function mcpSnippets(token) {
     const origin = window.location.origin;
-    const t = token || "<YOUR_TOKEN>";
-    const config = {
+    const mcpUrl = origin + "/mcp";
+    const t = token || "<YOUR_KEY>";
+    const headerValue = "Authorization: Bearer " + t;
+    const win = isWindowsClient();
+    const claudeConfig = {
       mcpServers: {
         "twiggy-genie": {
-          type: "http",
-          url: origin + "/mcp",
+          command: win ? "cmd" : "npx",
+          args: win
+            ? ["/c", "npx", "-y", "mcp-remote", mcpUrl, "--header", headerValue]
+            : ["-y", "mcp-remote", mcpUrl, "--header", headerValue],
+        },
+      },
+    };
+    const cursorConfig = {
+      mcpServers: {
+        "twiggy-genie": {
+          url: mcpUrl,
           headers: { Authorization: "Bearer " + t },
         },
       },
     };
-    const configText = JSON.stringify(config, null, 2);
     const curlText = [
-      "# 1) Create a fresh test user and bearer token (judges' contract)",
+      "# 1) Create a fresh test user and bearer token",
       `curl -s -X POST ${origin}/api/eval/token \\`,
       '  -H "Content-Type: application/json" \\',
       `  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'`,
       "",
       "# 2) List the eight MCP tools over Streamable HTTP",
-      `curl -s ${origin}/mcp \\`,
-      `  -H "Authorization: Bearer ${t}" \\`,
+      `curl -s ${mcpUrl} \\`,
+      `  -H "${headerValue}" \\`,
       '  -H "Content-Type: application/json" \\',
       '  -H "Accept: application/json, text/event-stream" \\',
       `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`,
     ].join("\n");
-    return { configText, curlText };
+    return {
+      claudeText: JSON.stringify(claudeConfig, null, 2),
+      cursorText: JSON.stringify(cursorConfig, null, 2),
+      headerLine: headerValue,
+      curlText,
+    };
+  }
+
+  function mcpPaths() {
+    if (isWindowsClient()) {
+      return {
+        claudeFile: "%APPDATA%\\Claude\\claude_desktop_config.json",
+        claudeFolder: "%APPDATA%\\Claude",
+        cursorFile: "%USERPROFILE%\\.cursor\\mcp.json",
+        cursorFolder: "%USERPROFILE%\\.cursor",
+      };
+    }
+    const isMac = /Mac/i.test(navigator.platform || navigator.userAgent || "");
+    return {
+      claudeFile: isMac
+        ? "~/Library/Application Support/Claude/claude_desktop_config.json"
+        : "~/.config/Claude/claude_desktop_config.json",
+      claudeFolder: isMac ? "~/Library/Application Support/Claude" : "~/.config/Claude",
+      cursorFile: "~/.cursor/mcp.json",
+      cursorFolder: "~/.cursor",
+    };
+  }
+
+  function powershellSetupCommand(kind, token) {
+    const origin = window.location.origin;
+    const t = token || "<YOUR_KEY>";
+    const isClaude = kind === "claude";
+    const entry = isClaude
+      ? {
+          command: "cmd",
+          args: ["/c", "npx", "-y", "mcp-remote", origin + "/mcp", "--header", "Authorization: Bearer " + t],
+        }
+      : { url: origin + "/mcp", headers: { Authorization: "Bearer " + t } };
+    const entryJson = JSON.stringify(entry);
+    const pathLine = isClaude
+      ? "$p = Join-Path $env:APPDATA 'Claude\\claude_desktop_config.json'"
+      : "$p = Join-Path $env:USERPROFILE '.cursor\\mcp.json'";
+    const doneLine = isClaude
+      ? "Done. Twiggy Genie is added to Claude Desktop. Quit Claude completely from the tray, then open it again."
+      : "Done. Twiggy Genie is added to Cursor. Open Cursor > Settings > MCP and switch twiggy-genie on.";
+    return [
+      pathLine,
+      "New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null",
+      "$cfg = $null",
+      "if (Test-Path $p) {",
+      "  $raw = Get-Content -Raw $p",
+      "  if (-not [string]::IsNullOrWhiteSpace($raw)) {",
+      "    try { $cfg = $raw | ConvertFrom-Json } catch { Write-Host 'The existing file is not valid JSON. Nothing was changed.'; exit 1 }",
+      "  }",
+      '  Copy-Item $p "$p.bak" -Force',
+      "}",
+      "if ($null -eq $cfg) { $cfg = New-Object psobject }",
+      "if (-not ($cfg.PSObject.Properties.Name -contains 'mcpServers') -or $null -eq $cfg.mcpServers) {",
+      "  if ($cfg.PSObject.Properties.Name -contains 'mcpServers') { $cfg.mcpServers = New-Object psobject } else { $cfg | Add-Member -NotePropertyName mcpServers -NotePropertyValue (New-Object psobject) }",
+      "}",
+      `$entry = '${entryJson}' | ConvertFrom-Json`,
+      "if ($cfg.mcpServers.PSObject.Properties.Name -contains 'twiggy-genie') { $cfg.mcpServers.'twiggy-genie' = $entry } else { $cfg.mcpServers | Add-Member -NotePropertyName 'twiggy-genie' -NotePropertyValue $entry }",
+      "[System.IO.File]::WriteAllText($p, ($cfg | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))",
+      `Write-Host '${doneLine}'`,
+    ].join("\n");
+  }
+
+  function showMcpMethod(panelId, name) {
+    const panel = $(panelId);
+    if (!panel) return;
+    for (const btn of panel.querySelectorAll("[data-mcp-method]")) {
+      const active = btn.dataset.mcpMethod === name;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    for (const el of panel.querySelectorAll("[data-mcp-method-panel]")) {
+      el.hidden = el.dataset.mcpMethodPanel !== name;
+    }
+  }
+
+  function downloadTextFile(filename, text) {
+    try {
+      const blob = new Blob([text + "\n"], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+      toast(`Downloaded ${filename} \u2014 move it into the folder shown in step 2.`);
+    } catch {
+      toast("Couldn't start the download \u2014 use the Copy button instead.", true);
+    }
   }
 
   function renderMcpSnippets() {
-    const { configText, curlText } = mcpSnippets(state.mcpToken);
-    $("mcpUrl").textContent = window.location.origin + "/mcp";
-    $("mcpSnippet").textContent = configText;
+    const origin = window.location.origin;
+    const isLocal = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin);
+    const isWin = isWindowsClient();
+    const { claudeText, cursorText, headerLine, curlText } = mcpSnippets(state.mcpToken);
+    const paths = mcpPaths();
+    document.documentElement.dataset.os = isWin ? "win" : "other";
+    $("mcpUrl").textContent = origin + "/mcp";
+    $("mcpUrlOther").textContent = origin + "/mcp";
+    $("mcpClaudeSnippet").textContent = claudeText;
+    $("mcpCursorSnippet").textContent = cursorText;
+    $("mcpClaudeSetup").textContent = powershellSetupCommand("claude", state.mcpToken);
+    $("mcpCursorSetup").textContent = powershellSetupCommand("cursor", state.mcpToken);
+    $("mcpHeaderLine").textContent = headerLine;
     $("mcpCurl").textContent = curlText;
+    $("mcpClaudePath").textContent = paths.claudeFile;
+    $("mcpCursorPath").textContent = paths.cursorFile;
+    const modal = $("mcpModal");
+    if (modal) {
+      for (const el of modal.querySelectorAll(".mcp-claude-folder")) el.textContent = paths.claudeFolder;
+      for (const el of modal.querySelectorAll(".mcp-cursor-folder")) el.textContent = paths.cursorFolder;
+      for (const el of modal.querySelectorAll(".mcp-local-note")) el.hidden = !isLocal;
+      for (const el of modal.querySelectorAll(".mcp-remote-note")) el.hidden = isLocal;
+    }
+    if (!isWin) {
+      showMcpMethod("mcpPanelClaude", "manual");
+      showMcpMethod("mcpPanelCursor", "manual");
+    }
+  }
+
+  function showMcpTab(name) {
+    for (const btn of document.querySelectorAll("[data-mcp-tab]")) {
+      const active = btn.dataset.mcpTab === name;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    }
+    for (const panel of document.querySelectorAll("[data-mcp-panel]")) {
+      panel.hidden = panel.dataset.mcpPanel !== name;
+    }
+  }
+
+  function setMcpTestStatus(kind, text) {
+    const box = $("mcpTestStatus");
+    if (!box) return;
+    if (!kind) {
+      box.hidden = true;
+      box.textContent = "";
+      box.className = "mcp-test-status";
+      return;
+    }
+    box.hidden = false;
+    box.textContent = text;
+    box.className = "mcp-test-status " + (kind === "ok" ? "is-ok" : kind === "err" ? "is-err" : "is-busy");
+  }
+
+  function parseMcpBody(raw) {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      // Fall through: some Streamable HTTP replies arrive as SSE frames.
+    }
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith("data:")) continue;
+      const data = trimmed.slice(5).trim();
+      if (!data || data === "[DONE]") continue;
+      try {
+        return JSON.parse(data);
+      } catch {
+        // Keep scanning other frames.
+      }
+    }
+    return null;
+  }
+
+  async function testMcpConnection() {
+    if (!state.mcpToken) {
+      setMcpTestStatus("err", "Create your key in step 1 first.");
+      return;
+    }
+    const btn = $("btnTestMcp");
+    if (btn) btn.disabled = true;
+    setMcpTestStatus("busy", "Checking that Twiggy answers\u2026");
+    try {
+      const res = await fetch(window.location.origin + "/mcp", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json, text/event-stream",
+          Authorization: "Bearer " + state.mcpToken,
+        },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
+      });
+      const raw = await res.text();
+      const payload = parseMcpBody(raw);
+      if (!res.ok) {
+        const msg = payload && payload.error && (payload.error.message || payload.error);
+        throw new Error(String(msg || `server answered ${res.status}`));
+      }
+      if (!payload) throw new Error("the server replied with something unexpected");
+      if (payload.error) throw new Error(payload.error.message || "MCP error");
+      const tools = payload.result && Array.isArray(payload.result.tools) ? payload.result.tools : [];
+      if (!tools.length) throw new Error("no tools were listed");
+      const names = tools.map((t) => t.name).filter(Boolean);
+      setMcpTestStatus(
+        "ok",
+        `Connected \u2014 Twiggy answered with ${names.length} tools: ${names.join(", ")}. Now add the config below to your AI app.`
+      );
+      toast("Connected \u2014 MCP is working.");
+    } catch (err) {
+      const detail = err && err.message ? err.message : "no response";
+      setMcpTestStatus(
+        "err",
+        `Couldn't connect: ${detail}. Make sure Twiggy is running on this computer, then create a new key and try again.`
+      );
+    } finally {
+      if (btn) btn.disabled = !state.mcpToken;
+    }
   }
 
   function openMcp() {
     renderMcpSnippets();
+    const testBtn = $("btnTestMcp");
+    if (testBtn) testBtn.disabled = !state.mcpToken;
     openModal("mcpModal");
   }
 
@@ -2477,34 +2703,78 @@
       state.mcpToken = res.token;
       $("mcpToken").textContent = res.token;
       $("mcpTokenBox").hidden = false;
+      if (btn) btn.textContent = "Create a new key";
+      setMcpTestStatus(null);
       renderMcpSnippets();
-      toast("MCP token created for a fresh user with your current profile.");
+      toast("Key created for a fresh test profile with your current settings.");
+      void testMcpConnection();
     } catch (err) {
-      toast(err.message || "Couldn't create an MCP token.", true);
+      toast(err.message || "Couldn't create a key.", true);
     } finally {
       if (btn) btn.disabled = false;
     }
   }
 
+  function selectTextForManualCopy(text) {
+    try {
+      const candidates = document.querySelectorAll(
+        "pre.code, #mcpToken, #mcpHeaderLine, #mcpClaudePrompt, #mcpCursorPrompt, #mcpClaudeSetup, #mcpCursorSetup, code.mcp-path"
+      );
+      for (const el of candidates) {
+        if (el.textContent !== text) continue;
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        if (!sel) return false;
+        sel.removeAllRanges();
+        sel.addRange(range);
+        return true;
+      }
+    } catch {
+      // Manual selection is a best-effort fallback.
+    }
+    return false;
+  }
+
   async function copyText(text, okMessage) {
     if (!text) return;
+    let copied = false;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(text);
-      } else {
+        copied = true;
+      }
+    } catch {
+      copied = false;
+    }
+    if (!copied) {
+      try {
         const ta = document.createElement("textarea");
         ta.value = text;
+        ta.setAttribute("readonly", "");
         ta.style.position = "fixed";
+        ta.style.top = "0";
         ta.style.opacity = "0";
         document.body.appendChild(ta);
         ta.select();
-        document.execCommand("copy");
+        ta.setSelectionRange(0, text.length);
+        copied = document.execCommand("copy");
         ta.remove();
+      } catch {
+        copied = false;
       }
-      toast(okMessage || "Copied to clipboard.");
-    } catch {
-      toast("Copy failed \u2014 select the text and copy it manually.", true);
     }
+    if (copied) {
+      toast(okMessage || "Copied to clipboard.");
+      return;
+    }
+    const selected = selectTextForManualCopy(text);
+    toast(
+      selected
+        ? "This browser blocked clipboard access \u2014 the text is selected, press Ctrl+C to copy."
+        : "This browser blocked clipboard access \u2014 select the text and press Ctrl+C to copy.",
+      true
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -2727,9 +2997,33 @@
 
     // MCP modal
     $("btnCreateMcpToken").addEventListener("click", createMcpToken);
-    $("btnCopyToken").addEventListener("click", () => copyText(state.mcpToken || "", "Token copied."));
-    $("btnCopySnippet").addEventListener("click", () => copyText($("mcpSnippet").textContent, "MCP config copied."));
+    $("btnCopyToken").addEventListener("click", () => copyText(state.mcpToken || "", "Key copied."));
+    $("btnTestMcp").addEventListener("click", testMcpConnection);
+    $("btnCopyClaudeSnippet").addEventListener("click", () => copyText($("mcpClaudeSnippet").textContent, "Claude Desktop config copied."));
+    $("btnCopyCursorSnippet").addEventListener("click", () => copyText($("mcpCursorSnippet").textContent, "Cursor config copied."));
+    $("btnCopyClaudeSetup").addEventListener("click", () => copyText($("mcpClaudeSetup").textContent, "PowerShell setup command copied."));
+    $("btnCopyCursorSetup").addEventListener("click", () => copyText($("mcpCursorSetup").textContent, "PowerShell setup command copied."));
+    $("btnDownloadClaudeConfig").addEventListener("click", () => downloadTextFile("claude_desktop_config.json", $("mcpClaudeSnippet").textContent));
+    $("btnDownloadCursorConfig").addEventListener("click", () => downloadTextFile("mcp.json", $("mcpCursorSnippet").textContent));
+    $("btnCopyClaudePath").addEventListener("click", () => copyText(mcpPaths().claudeFile, "File path copied."));
+    $("btnCopyClaudeFolder").addEventListener("click", () => copyText(mcpPaths().claudeFolder, "Folder path copied."));
+    $("btnCopyClaudeFolder2").addEventListener("click", () => copyText(mcpPaths().claudeFolder, "Folder path copied."));
+    $("btnCopyCursorPath").addEventListener("click", () => copyText(mcpPaths().cursorFile, "File path copied."));
+    $("btnCopyCursorFolder").addEventListener("click", () => copyText(mcpPaths().cursorFolder, "Folder path copied."));
+    $("btnCopyCursorFolder2").addEventListener("click", () => copyText(mcpPaths().cursorFolder, "Folder path copied."));
+    $("btnCopyClaudePrompt").addEventListener("click", () => copyText($("mcpClaudePrompt").textContent, "Example prompt copied."));
+    $("btnCopyCursorPrompt").addEventListener("click", () => copyText($("mcpCursorPrompt").textContent, "Example prompt copied."));
+    $("btnCopyHeader").addEventListener("click", () => copyText($("mcpHeaderLine").textContent, "Authorization header copied."));
     $("btnCopyCurl").addEventListener("click", () => copyText($("mcpCurl").textContent, "curl commands copied."));
+    for (const btn of document.querySelectorAll("[data-mcp-method]")) {
+      btn.addEventListener("click", () => {
+        const panel = btn.closest(".mcp-panel");
+        if (panel) showMcpMethod(panel.id, btn.dataset.mcpMethod);
+      });
+    }
+    for (const btn of document.querySelectorAll("[data-mcp-tab]")) {
+      btn.addEventListener("click", () => showMcpTab(btn.dataset.mcpTab));
+    }
 
     // Landing code copy button (dev section)
     const landingCopy = $("btnCopyEvalCurl");

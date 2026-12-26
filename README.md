@@ -6,7 +6,7 @@ Twiggy Genie turns a sentence like *“order something spicy veg under ₹300 th
 
 1. **An MCP server** at `/mcp` exposing exactly eight typed commerce tools, one isolated cart/order history per bearer token.
 2. **A web chat agent** (“Genie”) that plans with those same tools, asks one clarifying question when the request is vague, always shows a preview and waits for your *yes* before ordering.
-3. **A browser app** around the chat: streaming replies with a visible tool trace, a receipt-style cart/preview rail, live order tracking pushed over Server-Sent Events, profile editing, the demo login, and a “Connect MCP” panel that mints a token for any MCP client — plus **All open in {city}** browsing, **group orders via a shared link**, and **weather-aware suggestions**.
+3. **A browser app** around the chat: streaming replies with a visible tool trace, a receipt-style cart/preview rail, live order tracking pushed over Server-Sent Events, profile editing, the demo login, and a guided three-step **Use Twiggy inside Claude or Cursor** panel (create a key → test the connection in-app → copy a ready config or run a one-paste setup command) — plus **All open in {city}** browsing, **group orders via a shared link**, and **weather-aware suggestions**.
 
 Everything that protects the user — allergens, diet, budget, closed kitchens, confirmation ids, the ₹2,000 high-value second check, prompt-injection isolation — lives in **code** (`src/core.ts`), not in prompts. The REST API, the MCP server and the chat agent call the same functions, so no client and no model can talk its way past them.
 
@@ -135,6 +135,20 @@ Invoke-RestMethod -Method Post -Uri https://twiggy-genie-vmls.onrender.com/api/e
 
 **Endpoint:** `https://twiggy-genie-vmls.onrender.com/mcp` · **Transport:** Streamable HTTP (stateless JSON responses, no session id needed) · **Auth:** `Authorization: Bearer <token>`.
 
+**In the Twiggy web app (easiest — nothing to edit by hand):** sign in, click **MCP** in the top bar, and follow the three steps in **Use Twiggy inside Claude or Cursor** (optional; ordering on the website never needs it):
+
+1. **Create your key** — calls `POST /api/eval/token` for your current profile and shows the key once (copy button). The panel immediately runs **Test connection** against this server’s `/mcp` (`tools/list` with your key) and shows **“Connected — Twiggy answered with 8 tools: …”** in green. If Twiggy isn’t reachable it shows a red message with the next step (start the local server, or wait for the live one to wake).
+2. **Test it right here (optional)** — re-run that check any time; no AI app needed.
+3. **Add it to your AI app** — pick **Claude Desktop**, **Cursor** or **Other app**. The panel says where it works and what to do in plain steps. For Claude Desktop and Cursor you get three options:
+   - **Easiest: automatic** (Windows) — copy one PowerShell command, paste it into PowerShell and press Enter. It creates or merges the app’s config file (`%APPDATA%\Claude\claude_desktop_config.json` or `%USERPROFILE%\.cursor\mcp.json`), adds/replaces only the `twiggy-genie` entry, keeps any other servers, saves a `.bak` backup of the old file, and prints “Done…”. If the existing file is not valid JSON it refuses and changes nothing.
+   - **Download file** — download the ready-made `claude_desktop_config.json` or `mcp.json` (key already inside) and move it into the folder shown, clicking **Replace** if asked. Use automatic or manual if you already have other servers to keep.
+   - **Do it by hand** — open the config file in Notepad and paste the generated JSON (server address and key already filled in).
+   Then restart **Claude Desktop** completely (right-click the tray icon → **Quit**, reopen, wait ~20 s) or switch **twiggy-genie** on in **Cursor → Settings → MCP**, and paste the example prompt shown below the steps.
+
+   Configs always use the address the page is open on: locally that is `http://localhost:3000/mcp` (keep `npm start` running), on the deployment `https://twiggy-genie-vmls.onrender.com/mcp` (the free server can take ~30 s to wake on first use). The **Other app** tab shows the server URL, the `Authorization: Bearer <key>` header to copy, and an advanced curl block.
+
+   **ChatGPT is not supported yet.** As of 26 Dec 2026, OpenAI’s help centre says custom MCP servers in ChatGPT are available only to **ChatGPT Business / Enterprise / Edu** workspaces on the web, must be at a public HTTPS address, and its auth guide says ChatGPT cannot present custom API keys (authenticated servers are expected to use OAuth 2.1). Twiggy’s `/mcp` uses personal bearer keys and has no OAuth server or public Plugins listing, so there is no “add plugin” path for ChatGPT here; use Claude Desktop, Cursor, another Streamable-HTTP MCP client, or order on this website. The **Other app** tab repeats this note in the UI.
+
 **MCP Inspector** (quickest visual check):
 
 ```bash
@@ -159,14 +173,16 @@ npx @modelcontextprotocol/inspector
 }
 ```
 
-**Claude Desktop** — for clients that only launch stdio servers, bridge to the remote endpoint with `mcp-remote` in `claude_desktop_config.json`:
+**Claude Desktop** — for clients that only launch stdio servers, bridge to the remote endpoint with `mcp-remote` in `claude_desktop_config.json`. On Windows the command must run through `cmd` (this is what the in-app panel generates):
 
 ```json
 {
   "mcpServers": {
     "twiggy-genie": {
-      "command": "npx",
+      "command": "cmd",
       "args": [
+        "/c",
+        "npx",
         "-y",
         "mcp-remote",
         "https://twiggy-genie-vmls.onrender.com/mcp",
@@ -177,6 +193,10 @@ npx @modelcontextprotocol/inspector
   }
 }
 ```
+
+On macOS/Linux use `"command": "npx"` and `"args": ["-y", "mcp-remote", "https://twiggy-genie-vmls.onrender.com/mcp", "--header", "Authorization: Bearer <token>"]`. Quit Claude Desktop completely from the tray and reopen it; the first start takes about 20 seconds.
+
+**How the guided setup was tested (2026-12-26, local build):** the exact PowerShell scripts generated by the modal were run under Windows PowerShell 5.1 — fresh folders, an existing config with other servers (merged, old file backed up), empty files, invalid JSON (refused, file untouched) and an existing `twiggy-genie` entry (replaced, no duplicate key): 36 checks passed. The config files those scripts wrote were then used end-to-end against a local server: the Claude Desktop entry was spawned exactly as `cmd /c npx -y mcp-remote <url> --header "Authorization: Bearer <key>"` and completed `initialize` + `tools/list` over stdio (8 tools); the Cursor entry connected directly over Streamable HTTP with its generated URL/header and listed the same 8 tools. In the in-app Chromium browser the modal was exercised through Create key → automatic green test, Test connection with the server stopped → red “Couldn't connect…” message, all three method tabs for Claude Desktop and Cursor, the Other app tab, download toasts, and the clipboard-blocked selection fallback. **Not tested:** the Claude Desktop app, Cursor app, MCP Inspector UI and ChatGPT itself were not installed/available in this environment, so their on-screen menus follow their documentation while the generated files/commands were verified directly instead.
 
 Desktop hosts that support remote connectors natively can add the URL and the `Authorization` header directly.
 
@@ -525,6 +545,7 @@ Open-Meteo’s forecast endpoint needs no API key, so the app still runs with ze
 - **Changes made after AI drafts (highlights).** Added `blockedRelatives()` after eval intent #40; added the `replyChunks` SSE replay so deterministic answers stream over the same protocol as LLM tokens; added `parseAlternatives`/quick-reply buttons in the UI; added mobile topbar compaction and toast placement; added welcome refresh and a chat note after profile save/cancel; tightened `README`/`ARCHITECTURE` to separate what is measured from what is claimed.
 - **Newer build (2026-12-26, drafted by the same AI agent, pending push/redeploy).** Added group orders via shared link, weather-aware suggestions and the “All open in {city}” list across `src/core.ts`, `src/app.ts`, `src/weather.ts`, `src/agent.ts` and `public/`; added `test/groups.test.ts` and weather tests (62 tests at that point), re-ran the 40-intent eval locally (40/40, 0 violations) and restored the committed live eval files. The new flows were also driven end to end in a real Chromium browser against a local server with zero console errors: landing copy (six feature cards), demo login → Discover card → “All open in Mumbai” (18 open kitchens; closed ones absent) → Urban Kitchen 14 menu with blocked dishes explained → Add to cart; create a group → invite link → a friend signs up from `/g/<token>`, is joined automatically and sees only their own per-viewer menu and no host actions; they add a dish (₹491 of ₹500) and a second dish is blocked as over budget → host previews (`cfm_…`) and places → order appears in tracking and order history; and with a local mock weather feed, the weather pill, weather-first chips and the weather line in the `hi` greeting. The live deployment still runs the earlier build until the commit is pushed and Render redeploys.
 - **Audit pass (2026-12-26, same AI agent, pending push/redeploy).** Fixed four audit findings and added regression tests: (1) removed the `demo: { email, password }` block from public `GET /api/config`; the landing page’s one-click demo now calls a credential-free `POST /api/demo-login` (can be disabled with `DEMO_LOGIN_DISABLED=1`) while the documented demo login via `POST /api/login` still works — `test/api.test.ts` asserts the config and responses carry no credentials. (2) `groupView` now sends `host.id: ""` and blanks other participants’ ids to joiners (ids are visible only to the host or the person themself) — regression test in `test/groups.test.ts`, and confirmed against a live local server payload. (3) `runLLMTurn` builds a runtime allow-list from the tool schemas it actually offers, so a hallucinated `place_order` is refused (`Tool place_order is not available to the planner.`), runs nothing, is returned to the model as an error and appears as a failed tool chip/trace (`onToolBlocked`) — `test/llm.test.ts` (6 tests) drives a local mock OpenAI-compatible server through the happy path, SSE streaming, allergen refusal + blocked `place_order` + description-injection isolation, ₹2,024 high-value second confirmation, upstream error fallback, and a non-streaming JSON gateway reply. (4) Browser re-verification in the real in-app Chromium against local servers: `/api/config` has no `demo` key and the page HTML contains no credentials; demo login via `/api/demo-login` enters the app; the chat streams SSE `status`/`tool`/`token` events and renders tool chips whose summaries name the dish — a mock LLM plan calling `add_to_cart` with lowercase `dish_id` `d0326` rendered “Cart updated · Millet Khichdi × 1 · total ₹273” and a `preview_order` chip, with the preview rail updating to ₹273 of ₹500; the MCP modal’s generated JSON config snippet parsed and worked against `/mcp` (initialize + `tools/list` → the same 8 tools); voice buttons are hidden only when the browser lacks `SpeechRecognition`/`speechSynthesis` (this Chromium exposes both, so both buttons were visible); and a group created in the UI produced a `/g/<token>` link that a brand-new user opened, signed up from, auto-joined, saw as “Only Demo (the host) can preview and place”, and added a ₹273 dish to. No live LLM provider was exercised; the live deployment still runs the earlier build until this is pushed.
+- **MCP setup UX (2026-12-26, same AI agent, pending push/redeploy).** Redesigned the MCP modal into three plain-language steps (Create key → Test it right here → Add it to your AI app) with Claude Desktop, Cursor and Other app tabs. Claude Desktop and Cursor each offer three methods: automatic (a generated Windows PowerShell 5.1 command that creates or merges the app’s config file, adds/replaces only `twiggy-genie`, keeps other servers, saves a `.bak` backup and refuses invalid JSON untouched; hidden off Windows), download (a ready-made config file) and manual (copy JSON + folder path), plus a sample prompt. The Other app tab shows the server URL, the bearer header with copy, an expandable curl block, the tool list, and a note that ChatGPT’s custom MCP servers currently require Business/Enterprise/Edu workspaces, public HTTPS and OAuth (per OpenAI’s docs fetched 26 Dec 2026). Verified: the modal-generated PowerShell setup commands passed 36/36 checks under Windows PowerShell 5.1 (fresh folder, merge with other servers + `.bak` backup, invalid JSON refused and untouched, empty file, existing `twiggy-genie` entry replaced, no BOM); the Claude config those commands wrote spawned `cmd /c npx -y mcp-remote <url> --header …` and completed `initialize` + `tools/list` over stdio (8 tools); the Cursor config connected directly over Streamable HTTP and listed the same 8 tools; and the in-app Chromium browser covered the green/red Test connection paths, all three methods on both tabs, the Other app tab, download toasts, clipboard-blocked copy fallback and narrow-width wrapping. **Not tested** in the real Claude Desktop, Cursor or ChatGPT apps (not available here), and the automatic command is Windows-only.
 
 ---
 

@@ -2483,6 +2483,265 @@ code, pre, .mono {
   overflow-wrap: anywhere;
 }
 
+.mcp-tag {
+  display: inline-block;
+  margin-left: 0.35rem;
+  vertical-align: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.12rem 0.45rem;
+}
+
+.mcp-steps .seg {
+  margin: 0.6rem 0 0.85rem;
+}
+
+.mcp-steps .seg-btn {
+  font-size: 0.85rem;
+  padding: 0.45rem 0.4rem;
+}
+
+.mcp-panel[hidden] {
+  display: none;
+}
+
+.mcp-howto {
+  list-style: decimal;
+  padding-left: 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.mcp-howto li::marker {
+  color: var(--ink-soft);
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+.mcp-howto code,
+.mcp-note code {
+  font-size: 0.86em;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  padding: 0.05em 0.3em;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-howto strong {
+  color: var(--ink);
+}
+
+.mcp-howto em {
+  font-style: normal;
+  color: var(--ink);
+  background: var(--marigold-soft);
+  border-radius: 5px;
+  padding: 0.04em 0.3em;
+}
+
+.mcp-howto kbd {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  background: var(--card);
+  border: 1px solid var(--line-strong);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  padding: 0.02em 0.32em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.os-other-only {
+  display: none;
+}
+
+html[data-os="other"] .os-win-only {
+  display: none;
+}
+
+html[data-os="other"] .os-other-only {
+  display: inline;
+}
+
+.mcp-where {
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+  margin-bottom: 0.8rem;
+}
+
+.mcp-where strong {
+  color: var(--ink);
+}
+
+.mcp-where [hidden] {
+  display: none !important;
+}
+
+.mcp-where .mcp-local-note,
+.mcp-where .mcp-remote-note {
+  display: block;
+  margin-top: 0.12rem;
+}
+
+.mcp-where code {
+  font-size: 0.86em;
+  background: var(--card);
+  border: 1px solid var(--line);
+  padding: 0.05em 0.3em;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-alt-path {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.mcp-path-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.mcp-howto code.mcp-path {
+  flex: 1 1 230px;
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.45;
+  background: var(--forest-deep);
+  color: #e9f2e6;
+  border: 1px solid var(--forest-deep);
+  border-radius: 8px;
+  padding: 0.45rem 0.6rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.mcp-path-btns {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mcp-prompt {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.45rem 0 0.3rem;
+  background: var(--marigold-soft);
+  border: 1px solid #eed38a;
+  border-radius: 11px;
+  padding: 0.5rem 0.5rem 0.5rem 0.7rem;
+}
+
+.mcp-prompt code {
+  flex: 1;
+  font-family: var(--font-body);
+  font-size: 0.86rem;
+  line-height: 1.45;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: 0;
+}
+
+.mcp-prompt .btn {
+  flex: none;
+}
+
+.mcp-methods {
+  margin: 0 0 0.85rem;
+}
+
+.mcp-methods .seg-btn {
+  font-size: 0.82rem;
+  padding: 0.42rem 0.35rem;
+  white-space: nowrap;
+}
+
+html[data-os="other"] [data-mcp-method="auto"] {
+  display: none;
+}
+
+.mcp-panel [data-mcp-method-panel][hidden] {
+  display: none;
+}
+
+.mcp-ask {
+  margin-top: 0.9rem;
+  padding-top: 0.8rem;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.mcp-ask strong {
+  color: var(--ink);
+}
+
+.mcp-ask code {
+  font-size: 0.86em;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  padding: 0.05em 0.3em;
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+
+.mcp-test-status {
+  margin-top: 0.55rem;
+  border-radius: 11px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.86rem;
+  line-height: 1.45;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.mcp-test-status[hidden] {
+  display: none;
+}
+
+.mcp-test-status.is-ok {
+  background: var(--leaf-soft);
+  border-color: #b7dcb9;
+  color: #1d5a38;
+}
+
+.mcp-test-status.is-err {
+  background: var(--chili-soft);
+  border-color: #ecb8a5;
+  color: #8a2f11;
+}
+
 .token-box {
   display: flex;
   align-items: center;
@@ -2496,7 +2755,7 @@ code, pre, .mono {
 
 .token-box code {
   flex: 1;
-  font-size: 0.74rem;
+  font-size: 0.7rem;
   overflow-wrap: anywhere;
   line-height: 1.4;
   max-height: 3.4em;
@@ -2505,6 +2764,10 @@ code, pre, .mono {
 
 .token-box .btn {
   flex: none;
+}
+
+.token-box.is-tall code {
+  max-height: none;
 }
 
 .code-wrap {
@@ -2543,6 +2806,86 @@ code, pre, .mono {
   color: var(--muted) !important;
 }
 
+.code-card {
+  margin-top: 0.55rem;
+  background: #061712;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.code-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  padding: 0.42rem 0.5rem 0.42rem 0.9rem;
+  background: rgba(246, 239, 221, 0.08);
+  color: #c9d8cc;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.code-card-head span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.code-card-head .btn {
+  flex: none;
+  background: rgba(246, 239, 221, 0.14);
+  border-color: rgba(246, 239, 221, 0.28);
+  color: var(--cream);
+}
+
+.code-card-head .btn:hover:not(:disabled) {
+  background: rgba(246, 239, 221, 0.24);
+  border-color: rgba(246, 239, 221, 0.42);
+  color: var(--cream);
+}
+
+.code-card .code {
+  border-radius: 0;
+  padding: 0.75rem 0.85rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow-x: hidden;
+}
+
+.mcp-advanced {
+  margin-top: 0.65rem;
+  font-size: 0.84rem;
+  color: var(--ink-soft);
+}
+
+.mcp-advanced summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 0.25rem 0;
+}
+
+.mcp-advanced summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.mcp-chatgpt-note {
+  margin-top: 0.85rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--marigold);
+  border-radius: 10px;
+  background: var(--paper-2);
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--ink-soft);
+}
+
+.mcp-chatgpt-note strong {
+  color: var(--ink);
+}
+
 .mcp-tools {
   margin-top: 1.35rem;
   border-top: 1px dashed var(--line-strong);
@@ -2570,6 +2913,7 @@ code, pre, .mono {
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 0.45rem 0.6rem;
+  overflow-wrap: anywhere;
 }
 
 .tool-grid code {
@@ -2578,6 +2922,7 @@ code, pre, .mono {
   font-weight: 500;
   color: var(--ink);
   margin-bottom: 0.08rem;
+  overflow-wrap: anywhere;
 }
 
 /* --------------------------------------------------------------------------
@@ -3365,6 +3710,16 @@ code, pre, .mono {
     padding: 0.38rem 0.6rem;
     font-size: 0.78rem;
     letter-spacing: 0.02em;
+  }
+
+  .mcp-methods {
+    flex-direction: column;
+    border-radius: 16px;
+  }
+
+  .mcp-methods .seg-btn {
+    border-radius: 11px;
+    white-space: normal;
   }
 
   .msg-genie .msg-body {
