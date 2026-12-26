@@ -153,8 +153,9 @@ test("auth: signup, login, profile update, logout, 401s", async () => {
   assert.match(String(bad.headers.get("www-authenticate")), /Bearer/i);
 
   const mail = email();
+  const strongPassword = "Twiggy@2026";
   const signup = await api("/api/signup", {
-    body: { email: mail, password: "password123", name: "Asha", diet: "veg", city: "Pune", budget: 600, allergens: ["dairy"] },
+    body: { email: mail, password: strongPassword, name: "Asha", diet: "veg", city: "Pune", budget: 600, allergens: ["dairy"] },
   });
   assert.equal(signup.status, 201);
   const token = signup.json.token;
@@ -163,18 +164,33 @@ test("auth: signup, login, profile update, logout, 401s", async () => {
   const userId = signup.json.user.id;
 
   // Duplicate email rejected
-  const dup = await api("/api/signup", { body: { email: mail, password: "password123" } });
+  const dup = await api("/api/signup", { body: { email: mail, password: strongPassword } });
   assert.equal(dup.status, 400);
-  // Weak password rejected
-  const weak = await api("/api/signup", { body: { email: email(), password: "short" } });
-  assert.equal(weak.status, 400);
+
+  // Weak passwords rejected with the same plain-language rule shown in the form
+  const weakPasswords = [
+    "Aa1!abc", // too short (7)
+    "Twiggy@202612", // too long (13)
+    "alllower1!", // no uppercase
+    "ALLUPPER1!", // no lowercase
+    "NoNumbers!", // no number
+    "NoSymbols12", // no symbol
+  ];
+  for (const weakPassword of weakPasswords) {
+    const weak = await api("/api/signup", { body: { email: email(), password: weakPassword } });
+    assert.equal(weak.status, 400, `weak password rejected: ${weakPassword}`);
+    assert.match(weak.json.error, /8 to 12 characters/);
+  }
+  // The upper length boundary (12) is accepted
+  const boundary = await api("/api/signup", { body: { email: email(), password: "Twiggy@20261" } });
+  assert.equal(boundary.status, 201);
 
   // Wrong password
-  const wrong = await api("/api/login", { body: { email: mail, password: "nope-nope-nope" } });
+  const wrong = await api("/api/login", { body: { email: mail, password: "Wrong@Pass99" } });
   assert.equal(wrong.status, 401);
 
   // Correct login returns a new token for the same user
-  const login = await api("/api/login", { body: { email: mail.toUpperCase(), password: "password123" } });
+  const login = await api("/api/login", { body: { email: mail.toUpperCase(), password: strongPassword } });
   assert.equal(login.status, 200);
   assert.equal(login.json.user.id, userId);
   assert.notEqual(login.json.token, token);

@@ -236,6 +236,8 @@ export function createApp() {
       const email = String(body.email ?? "").trim().toLowerCase();
       const password = String(body.password ?? "");
       if (!email || !password) throw new c.Refused("Email and password are required.");
+      const problem = c.passwordProblem(password);
+      if (problem) throw new c.Refused(problem);
       const token = c.createUser(body, email, password);
       const user = c.userFromToken(token) as c.User;
       res.status(201).json({ token, user: c.publicUser(user) });

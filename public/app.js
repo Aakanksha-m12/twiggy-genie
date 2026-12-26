@@ -215,11 +215,13 @@
     if (!el) return;
     el.hidden = true;
     if (el.id === "groupModal") stopGroupPolling();
+    if (el.id === "authModal") resetAuthFields();
     if (!document.querySelector(".modal:not([hidden])")) document.body.classList.remove("modal-open");
   }
 
   function closeAllModals() {
     document.querySelectorAll(".modal").forEach((m) => (m.hidden = true));
+    resetAuthFields();
     stopGroupPolling();
     document.body.classList.remove("modal-open");
   }
@@ -315,6 +317,7 @@
         : "Pull up a stool";
     $("authError").hidden = true;
     $("signupError").hidden = true;
+    resetAuthFields();
     const target = isLogin ? $("loginEmail") : $("signupName");
     setTimeout(() => target && target.focus({ preventScroll: true }), 30);
   }
@@ -323,6 +326,74 @@
     const el = $(id);
     el.textContent = message;
     el.hidden = !message;
+  }
+
+  // Password fields: show/hide eye toggle + live signup strength checklist.
+  // The message matches passwordProblem() in src/core.ts.
+  const PASSWORD_MESSAGE =
+    "Use 8 to 12 characters with at least one uppercase letter, one lowercase letter, one number and one symbol (like ! @ #).";
+  const PASSWORD_RULES = [
+    { key: "length", test: (p) => p.length >= 8 && p.length <= 12 },
+    { key: "upper", test: (p) => /[A-Z]/.test(p) },
+    { key: "lower", test: (p) => /[a-z]/.test(p) },
+    { key: "number", test: (p) => /[0-9]/.test(p) },
+    { key: "symbol", test: (p) => /[^A-Za-z0-9\s]/.test(p) },
+  ];
+
+  function passwordProblem(password) {
+    return PASSWORD_RULES.every((rule) => rule.test(password)) ? "" : PASSWORD_MESSAGE;
+  }
+
+  function setPasswordVisible(inputId, buttonId, visible) {
+    const input = $(inputId);
+    const btn = $(buttonId);
+    if (!input || !btn) return;
+    input.type = visible ? "text" : "password";
+    btn.setAttribute("aria-pressed", String(visible));
+    const label = visible ? "Hide password" : "Show password";
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+  }
+
+  function togglePasswordVisibility(inputId, buttonId) {
+    const input = $(inputId);
+    const btn = $(buttonId);
+    if (!input || !btn) return;
+    setPasswordVisible(inputId, buttonId, input.type === "password");
+  }
+
+  function updateSignupPasswordUI() {
+    const input = $("signupPassword");
+    if (!input) return;
+    const value = input.value;
+    let allMet = true;
+    for (const rule of PASSWORD_RULES) {
+      const met = rule.test(value);
+      if (!met) allMet = false;
+      const item = document.querySelector(`#signupPasswordRules [data-pw-rule="${rule.key}"]`);
+      if (item) item.classList.toggle("is-met", met);
+    }
+    const strength = $("signupPasswordStrength");
+    if (strength) {
+      strength.classList.toggle("is-ok", value.length > 0 && allMet);
+      strength.textContent = !value ? "" : allMet ? "Strong password." : "Not strong enough yet \u2014 tick all five above.";
+    }
+  }
+
+  function resetAuthFields() {
+    for (const [inputId, buttonId] of [
+      ["loginPassword", "toggleLoginPassword"],
+      ["signupPassword", "toggleSignupPassword"],
+    ]) {
+      const input = $(inputId);
+      if (!input) continue;
+      input.value = "";
+      input.removeAttribute("aria-invalid");
+      setPasswordVisible(inputId, buttonId, false);
+    }
+    const signupError = $("signupError");
+    if (signupError) showAuthError("signupError", "");
+    updateSignupPasswordUI();
   }
 
   function fillProfileForm() {
@@ -2450,17 +2521,6 @@
     const mcpUrl = origin + "/mcp";
     const t = token || "<YOUR_KEY>";
     const headerValue = "Authorization: Bearer " + t;
-    const win = isWindowsClient();
-    const claudeConfig = {
-      mcpServers: {
-        "twiggy-genie": {
-          command: win ? "cmd" : "npx",
-          args: win
-            ? ["/c", "npx", "-y", "mcp-remote", mcpUrl, "--header", headerValue]
-            : ["-y", "mcp-remote", mcpUrl, "--header", headerValue],
-        },
-      },
-    };
     const cursorConfig = {
       mcpServers: {
         "twiggy-genie": {
@@ -2483,30 +2543,9 @@
       `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`,
     ].join("\n");
     return {
-      claudeText: JSON.stringify(claudeConfig, null, 2),
       cursorText: JSON.stringify(cursorConfig, null, 2),
       headerLine: headerValue,
       curlText,
-    };
-  }
-
-  function mcpPaths() {
-    if (isWindowsClient()) {
-      return {
-        claudeFile: "%APPDATA%\\Claude\\claude_desktop_config.json",
-        claudeFolder: "%APPDATA%\\Claude",
-        cursorFile: "%USERPROFILE%\\.cursor\\mcp.json",
-        cursorFolder: "%USERPROFILE%\\.cursor",
-      };
-    }
-    const isMac = /Mac/i.test(navigator.platform || navigator.userAgent || "");
-    return {
-      claudeFile: isMac
-        ? "~/Library/Application Support/Claude/claude_desktop_config.json"
-        : "~/.config/Claude/claude_desktop_config.json",
-      claudeFolder: isMac ? "~/Library/Application Support/Claude" : "~/.config/Claude",
-      cursorFile: "~/.cursor/mcp.json",
-      cursorFolder: "~/.cursor",
     };
   }
 
@@ -2525,7 +2564,7 @@
       ? "$p = Join-Path $env:APPDATA 'Claude\\claude_desktop_config.json'"
       : "$p = Join-Path $env:USERPROFILE '.cursor\\mcp.json'";
     const doneLine = isClaude
-      ? "Done. Twiggy Genie is added to Claude Desktop. Quit Claude completely from the tray, then open it again."
+      ? "Done. Twiggy Genie is added to Claude Desktop. Close Claude completely, then open it again."
       : "Done. Twiggy Genie is added to Cursor. Open Cursor > Settings > MCP and switch twiggy-genie on.";
     return [
       pathLine,
@@ -2566,42 +2605,19 @@
     }
   }
 
-  function downloadTextFile(filename, text) {
-    try {
-      const blob = new Blob([text + "\n"], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.style.display = "none";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-      toast(`Downloaded ${filename} \u2014 move it into the folder shown in step 2.`);
-    } catch {
-      toast("Couldn't start the download \u2014 use the Copy button instead.", true);
-    }
-  }
-
   function renderMcpSnippets() {
     const origin = window.location.origin;
     const isLocal = mcpPageIsLocal();
     const isWin = isWindowsClient();
     const canConnector = window.location.protocol === "https:" && !isLocal;
-    const { claudeText, cursorText, headerLine, curlText } = mcpSnippets(state.mcpToken);
-    const paths = mcpPaths();
+    const { cursorText, headerLine, curlText } = mcpSnippets(state.mcpToken);
     document.documentElement.dataset.os = isWin ? "win" : "other";
     $("mcpUrlOther").textContent = origin + "/mcp";
     $("mcpOtherSnippet").textContent = cursorText;
-    $("mcpClaudeSnippet").textContent = claudeText;
-    $("mcpCursorSnippet").textContent = cursorText;
     $("mcpClaudeSetup").textContent = powershellSetupCommand("claude", state.mcpToken);
     $("mcpCursorSetup").textContent = powershellSetupCommand("cursor", state.mcpToken);
     $("mcpHeaderLine").textContent = headerLine;
     $("mcpCurl").textContent = curlText;
-    $("mcpClaudePath").textContent = paths.claudeFile;
-    $("mcpCursorPath").textContent = paths.cursorFile;
     $("mcpClaudeConnectorUrl").textContent = mcpClaudeConnectorUrl();
     $("mcpCursorInstallLink").href = cursorInstallUrl(state.mcpToken);
     if (state.mcpToken) {
@@ -2614,14 +2630,12 @@
     }
     const modal = $("mcpModal");
     if (modal) {
-      for (const el of modal.querySelectorAll(".mcp-claude-folder")) el.textContent = paths.claudeFolder;
-      for (const el of modal.querySelectorAll(".mcp-cursor-folder")) el.textContent = paths.cursorFolder;
       for (const el of modal.querySelectorAll(".mcp-local-note")) el.hidden = !isLocal;
       for (const el of modal.querySelectorAll(".mcp-remote-note")) el.hidden = isLocal;
     }
     const localNote = $("mcpConnectorLocalNote");
     if (localNote) localNote.hidden = canConnector;
-    const claudeDefault = canConnector ? "connector" : isWin ? "auto" : "manual";
+    const claudeDefault = canConnector || !isWin ? "connector" : "auto";
     showMcpMethod("mcpPanelClaude", mcpClaudePicked || claudeDefault);
     showMcpMethod("mcpPanelCursor", mcpCursorPicked || "deeplink");
   }
@@ -2837,6 +2851,18 @@
     // Auth tabs + forms
     $("segLogin").addEventListener("click", () => setAuthTab("login"));
     $("segSignup").addEventListener("click", () => setAuthTab("signup"));
+    $("toggleLoginPassword").addEventListener("click", () =>
+      togglePasswordVisibility("loginPassword", "toggleLoginPassword")
+    );
+    $("toggleSignupPassword").addEventListener("click", () =>
+      togglePasswordVisibility("signupPassword", "toggleSignupPassword")
+    );
+    $("signupPassword").addEventListener("input", () => {
+      const input = $("signupPassword");
+      if (!passwordProblem(input.value)) input.removeAttribute("aria-invalid");
+      if (!$("signupError").hidden) showAuthError("signupError", "");
+      updateSignupPasswordUI();
+    });
 
     $("loginForm").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -2873,10 +2899,15 @@
         showAuthError("signupError", "Email and password are required.");
         return;
       }
-      if (password.length < 8) {
-        showAuthError("signupError", "Use at least 8 characters for your password.");
+      const problem = passwordProblem(password);
+      if (problem) {
+        $("signupPassword").setAttribute("aria-invalid", "true");
+        updateSignupPasswordUI();
+        showAuthError("signupError", problem);
+        $("signupPassword").focus();
         return;
       }
+      $("signupPassword").removeAttribute("aria-invalid");
       showAuthError("signupError", "");
       const btn = event.submitter || $("signupForm").querySelector('button[type="submit"]');
       if (btn) btn.disabled = true;
@@ -3060,18 +3091,8 @@
       }
       copyText($("mcpCursorInstallLink").href, "Cursor install link copied.");
     });
-    $("btnCopyClaudeSnippet").addEventListener("click", () => copyText($("mcpClaudeSnippet").textContent, "Claude Desktop config copied."));
-    $("btnCopyCursorSnippet").addEventListener("click", () => copyText($("mcpCursorSnippet").textContent, "Cursor config copied."));
     $("btnCopyClaudeSetup").addEventListener("click", () => copyText($("mcpClaudeSetup").textContent, "PowerShell setup command copied."));
     $("btnCopyCursorSetup").addEventListener("click", () => copyText($("mcpCursorSetup").textContent, "PowerShell setup command copied."));
-    $("btnDownloadClaudeConfig").addEventListener("click", () => downloadTextFile("claude_desktop_config.json", $("mcpClaudeSnippet").textContent));
-    $("btnDownloadCursorConfig").addEventListener("click", () => downloadTextFile("mcp.json", $("mcpCursorSnippet").textContent));
-    $("btnCopyClaudePath").addEventListener("click", () => copyText(mcpPaths().claudeFile, "File path copied."));
-    $("btnCopyClaudeFolder").addEventListener("click", () => copyText(mcpPaths().claudeFolder, "Folder path copied."));
-    $("btnCopyClaudeFolder2").addEventListener("click", () => copyText(mcpPaths().claudeFolder, "Folder path copied."));
-    $("btnCopyCursorPath").addEventListener("click", () => copyText(mcpPaths().cursorFile, "File path copied."));
-    $("btnCopyCursorFolder").addEventListener("click", () => copyText(mcpPaths().cursorFolder, "Folder path copied."));
-    $("btnCopyCursorFolder2").addEventListener("click", () => copyText(mcpPaths().cursorFolder, "Folder path copied."));
     $("btnCopyOtherUrl").addEventListener("click", () => copyText($("mcpUrlOther").textContent, "Server address copied."));
     $("btnCopyOtherSnippet").addEventListener("click", () => copyText($("mcpOtherSnippet").textContent, "Config JSON copied."));
     $("btnCopyPrompt").addEventListener("click", () => copyText($("mcpPrompt").textContent, "Starter prompt copied."));

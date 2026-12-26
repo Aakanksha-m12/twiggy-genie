@@ -641,6 +641,26 @@ function issueToken(userId: string): string {
 }
 
 /**
+ * Signup password policy — mirrored by the live checklist in the signup form.
+ * 8–12 characters with at least one uppercase letter, one lowercase letter,
+ * one number and one symbol (spaces do not count as symbols). Returns a
+ * user-facing message when the password fails, or null when it is strong.
+ */
+export function passwordProblem(password: unknown): string | null {
+  const pass = String(password ?? "");
+  const strong =
+    pass.length >= 8 &&
+    pass.length <= 12 &&
+    /[A-Z]/.test(pass) &&
+    /[a-z]/.test(pass) &&
+    /[0-9]/.test(pass) &&
+    /[^A-Za-z0-9\s]/.test(pass);
+  return strong
+    ? null
+    : "Use 8 to 12 characters with at least one uppercase letter, one lowercase letter, one number and one symbol (like ! @ #).";
+}
+
+/**
  * Creates a fresh user and returns a bearer token.
  * Used by signup and by POST /api/eval/token (the judge contract).
  * Lenient defaults (veg / Bengaluru / ₹500 / no allergens) are applied when a
@@ -663,7 +683,10 @@ export function createUser(profile: any, email?: string, password?: string): str
 
   const rawPassword = password ?? p.password ?? randomUUID();
   const pass = String(rawPassword);
-  if (pass.length < 8 || pass.length > 200) fail("Password must be between 8 and 200 characters.");
+  // Storage / eval-token bound only (eval-token users get a generated 36-char UUID
+  // password). Signup accounts must pass passwordProblem() first: 8–12 characters
+  // with upper, lower, number and symbol.
+  if (pass.length < 8 || pass.length > 200) fail("Password is too short or too long.");
 
   const budgetInput = p.budget ?? p.default_budget;
   let budget = 500;
