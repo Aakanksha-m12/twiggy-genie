@@ -405,14 +405,14 @@
     <button class="modal-x" type="button" data-close="mcpModal" aria-label="Close">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
     </button>
-    <h2 class="modal-title" id="mcpTitle">Use Twiggy inside Claude or Cursor</h2>
-    <p class="modal-sub">Optional. Lets <strong>Claude</strong> (phone, web or desktop) or <strong>Cursor</strong> use Twiggy&rsquo;s 8 ordering tools &mdash; search, cart, preview, track &mdash; while every food rule is still checked by Twiggy. You don&rsquo;t need this to order on this website. Server address: <code id="mcpUrl">/mcp</code></p>
-    <p class="mcp-phone-note"><strong>On a phone?</strong> Ordering on this website needs no setup at all. To use Twiggy inside Claude on your phone, pick <strong>Claude &rarr; Easiest: in Claude</strong> below &mdash; no PowerShell, no files. Cursor only runs on a computer.</p>
+    <h2 class="modal-title" id="mcpTitle">Connect Twiggy to your AI app</h2>
+    <p class="modal-sub">Optional. Lets <strong>Claude</strong> (phone, web or computer), <strong>Cursor</strong> (computer) or another MCP app search, fill your cart, preview, place and track Twiggy orders &mdash; with every food rule still checked by Twiggy. <strong>You never need this to order on this website.</strong></p>
+    <p class="mcp-phone-note"><strong>On a phone?</strong> Ordering here needs no setup at all. To use Twiggy inside <strong>Claude</strong> on your phone, pick <strong>Claude &rarr; Claude app or website</strong> below &mdash; no PowerShell, no files. Cursor is computer-only.</p>
 
     <ol class="mcp-steps">
       <li>
         <h3>Create your key</h3>
-        <p>A private key connects your AI app to a fresh Twiggy profile with your current settings. Treat it like a password.</p>
+        <p>Your key lets your AI app talk to Twiggy for you. It uses the city, address, diet, allergens and budget saved on your Twiggy profile right now &mdash; treat it like a password.</p>
         <button class="btn btn-marigold btn-small" id="btnCreateMcpToken" type="button">Create my key</button>
         <div class="token-box" id="mcpTokenBox" hidden>
           <code id="mcpToken"></code>
@@ -421,270 +421,333 @@
       </li>
       <li>
         <h3>Test it right here <span class="mcp-tag">optional</span></h3>
-        <p>No other app needed &mdash; this checks that Twiggy&rsquo;s MCP server answers with your key.</p>
+        <p>No other app needed. We&rsquo;ll ask Twiggy&rsquo;s server to list its tools using your key. Create your key first, then press the button.</p>
         <button class="btn btn-quiet btn-small" id="btnTestMcp" type="button" disabled>Test connection</button>
         <div class="mcp-test-status" id="mcpTestStatus" role="status" aria-live="polite" hidden></div>
       </li>
       <li>
-        <h3>Add it to your AI app</h3>
-        <div class="seg" role="tablist" aria-label="Choose your AI app">
-          <button class="seg-btn is-active" id="mcpTabClaude" type="button" role="tab" aria-selected="true" aria-controls="mcpPanelClaude" data-mcp-tab="claude">Claude</button>
-          <button class="seg-btn" id="mcpTabCursor" type="button" role="tab" aria-selected="false" aria-controls="mcpPanelCursor" data-mcp-tab="cursor">Cursor</button>
-          <button class="seg-btn" id="mcpTabOther" type="button" role="tab" aria-selected="false" aria-controls="mcpPanelOther" data-mcp-tab="other">Other app</button>
+        <h3>Add Twiggy to your AI app</h3>
+        <div class="seg mcp-apps" role="tablist" aria-label="Choose your AI app">
+          <button class="seg-btn is-active" id="mcpTabClaude" type="button" role="tab" aria-selected="true" aria-controls="mcpPanelClaude" data-mcp-tab="claude"><span class="mcp-app-name">Claude</span><span class="mcp-app-where">Phone &middot; web &middot; desktop</span></button>
+          <button class="seg-btn" id="mcpTabCursor" type="button" role="tab" aria-selected="false" aria-controls="mcpPanelCursor" data-mcp-tab="cursor"><span class="mcp-app-name">Cursor</span><span class="mcp-app-where">Computer only</span></button>
+          <button class="seg-btn" id="mcpTabOther" type="button" role="tab" aria-selected="false" aria-controls="mcpPanelOther" data-mcp-tab="other"><span class="mcp-app-name">Other app</span><span class="mcp-app-where">Any MCP app</span></button>
         </div>
 
         <div class="mcp-panel" id="mcpPanelClaude" role="tabpanel" aria-labelledby="mcpTabClaude" data-mcp-panel="claude">
           <div class="mcp-where">
-            <strong>Where it works:</strong> <strong>Claude</strong> on your phone, the web or a computer with <strong>Easiest: in Claude</strong> (Claude&rsquo;s own connector feature); the <strong>Claude Desktop</strong> app on a computer with the other three options.
+            <strong>Works on:</strong> <strong>Claude</strong> for phone, web and computer &mdash; and the <strong>Claude Desktop</strong> app on a computer. Pick the first option on a phone or the web; on a computer, any option works.
           </div>
 
-          <div class="seg mcp-methods" role="tablist" aria-label="How to add Twiggy to Claude">
-            <button class="seg-btn is-active" id="mcpClaudeMethodConnector" type="button" role="tab" aria-selected="true" data-mcp-method="connector">Easiest: in Claude</button>
-            <button class="seg-btn" id="mcpClaudeMethodAuto" type="button" role="tab" aria-selected="false" data-mcp-method="auto">Windows: automatic</button>
-            <button class="seg-btn" id="mcpClaudeMethodDownload" type="button" role="tab" aria-selected="false" data-mcp-method="download">Download file</button>
-            <button class="seg-btn" id="mcpClaudeMethodManual" type="button" role="tab" aria-selected="false" data-mcp-method="manual">By hand</button>
-          </div>
-
-          <div data-mcp-method-panel="connector">
-            <div class="mcp-connector-local" id="mcpConnectorLocalNote" hidden>
-              <strong>You&rsquo;re viewing Twiggy on this computer, not on the live site.</strong> Claude&rsquo;s connector connects from Anthropic&rsquo;s computers, so it can&rsquo;t reach <code>localhost</code>. Open <a href="https://twiggy-genie-vmls.onrender.com" target="_blank" rel="noopener">twiggy-genie-vmls.onrender.com</a>, sign in, create your key there and follow these steps. To use the Claude Desktop app on this computer right now, pick <strong>Windows: automatic</strong> or <strong>By hand</strong> instead.
-            </div>
-            <ol class="mcp-howto">
-              <li>
-                <strong>Copy your Twiggy key.</strong>
-                <span id="mcpClaudeKeyNone">Create your key in step 1 above &mdash; it will appear here with a Copy button.</span>
-                <div class="token-box" id="mcpClaudeKeyBox" hidden>
-                  <code id="mcpClaudeKey"></code>
-                  <button class="btn btn-quiet btn-small" id="btnCopyClaudeKey" type="button">Copy</button>
+          <div class="mcp-methods" role="tablist" aria-label="How to add Twiggy to Claude" aria-orientation="vertical">
+            <div class="mcp-method is-open" data-mcp-option="connector">
+              <button class="mcp-method-tab is-active" id="mcpClaudeMethodConnector" type="button" role="tab" aria-selected="true" aria-controls="mcpClaudePanelConnector" data-mcp-method="connector">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Claude app or website <span class="mcp-pill">Easiest &middot; works on phone</span></span>
+                  <span class="mcp-method-hint">No PowerShell, no files. Uses Claude&rsquo;s own custom connector.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpClaudePanelConnector" role="tabpanel" aria-labelledby="mcpClaudeMethodConnector" data-mcp-method-panel="connector">
+                <div class="mcp-connector-local" id="mcpConnectorLocalNote" hidden>
+                  <strong>You&rsquo;re viewing Twiggy on this computer, not on the live site.</strong> Claude&rsquo;s connector connects from Anthropic&rsquo;s computers, so it can&rsquo;t reach <code>localhost</code>. Open <a href="https://twiggy-genie-vmls.onrender.com" target="_blank" rel="noopener">twiggy-genie-vmls.onrender.com</a>, sign in, create your key there and follow these steps. To use the Claude Desktop app on this computer right now, pick <strong>Windows: automatic setup</strong> or <strong>Do it by hand</strong> below instead.
                 </div>
-              </li>
-              <li><strong>Open Claude&rsquo;s connectors.</strong> In the Claude app or on <code>claude.ai</code>, open <strong>Settings &rarr; Connectors</strong> (on the web: <code>claude.ai/customize/connectors</code>), click <strong>Add</strong> and choose <strong>Add custom connector</strong>.</li>
-              <li>
-                <strong>Name it <code>Twiggy Genie</code></strong> and paste the server address:
-                <div class="mcp-path-row">
-                  <code class="mcp-path" id="mcpClaudeConnectorUrl"></code>
-                  <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyClaudeConnectorUrl" type="button">Copy server address</button></span>
-                </div>
-              </li>
-              <li><strong>Sign in with your key.</strong> Choose <strong>Sign-in method &rarr; API key</strong>, paste your Twiggy key, set <strong>Send as</strong> to <strong>Authorization: Bearer</strong>, then click <strong>Add</strong>.</li>
-              <li><strong>Switch it on in a chat.</strong> In a Claude conversation open <strong>+ &rarr; Connectors</strong> (or the tools menu), turn on <strong>Twiggy Genie</strong>, then use the example prompt below.</li>
-            </ol>
-            <p class="mcp-note">No PowerShell and no files &mdash; it works on Claude&rsquo;s phone, web and desktop apps. Claude Free accounts can add one custom connector; on Team or Enterprise plans a workspace owner adds it. Claude stores your key encrypted.</p>
-          </div>
-
-          <div data-mcp-method-panel="auto" hidden>
-            <div class="mcp-where">
-              <strong>Where it works:</strong> the <strong>Claude Desktop</strong> app on this computer.
-              <span class="mcp-local-note">Keep Twiggy running while you use Claude &mdash; leave the <code>npm start</code> terminal open.</span>
-              <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
-            </div>
-            <ol class="mcp-howto">
-              <li><strong>Copy the setup command below.</strong></li>
-              <li><strong>Open PowerShell.</strong> Right-click the Windows Start button (bottom-left) &rarr; <strong>Terminal</strong> (or <strong>Windows PowerShell</strong>).</li>
-              <li><strong>Paste it and press Enter.</strong> Press <kbd>Ctrl</kbd>+<kbd>V</kbd>, then <kbd>Enter</kbd>. It adds Twiggy to Claude&rsquo;s config file and keeps any other servers you already have.</li>
-              <li><strong>Restart Claude Desktop fully.</strong> Right-click the Claude icon near the clock (system tray) &rarr; <strong>Quit</strong>, then open Claude again and wait about 20 seconds.</li>
-            </ol>
-            <div class="code-card">
-              <div class="code-card-head">
-                <span>PowerShell &mdash; paste into the terminal window</span>
-                <button class="btn btn-quiet btn-small" id="btnCopyClaudeSetup" type="button">Copy</button>
+                <ol class="mcp-howto">
+                  <li>
+                    <strong>Copy your Twiggy key.</strong>
+                    <span id="mcpClaudeKeyNone">Create your key in step 1 above &mdash; it will appear here with a Copy button.</span>
+                    <div class="token-box" id="mcpClaudeKeyBox" hidden>
+                      <code id="mcpClaudeKey"></code>
+                      <button class="btn btn-quiet btn-small" id="btnCopyClaudeKey" type="button">Copy</button>
+                    </div>
+                  </li>
+                  <li><strong>Open Claude&rsquo;s connectors.</strong> In the Claude app or on <code>claude.ai</code>, open <strong>Settings &rarr; Connectors</strong> (on the web: <code>claude.ai/customize/connectors</code>), click <strong>Add</strong> and choose <strong>Add custom connector</strong>.</li>
+                  <li>
+                    <strong>Name it <code>Twiggy Genie</code></strong> and paste the server address:
+                    <div class="mcp-path-row">
+                      <code class="mcp-path" id="mcpClaudeConnectorUrl"></code>
+                      <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyClaudeConnectorUrl" type="button">Copy server address</button></span>
+                    </div>
+                  </li>
+                  <li><strong>Sign in with your key.</strong> Choose <strong>Sign-in method &rarr; API key</strong>, paste your Twiggy key, set <strong>Send as</strong> to <strong>Authorization: Bearer</strong>, then click <strong>Add</strong>.</li>
+                  <li><strong>Turn it on in a chat.</strong> Open a Claude conversation, click <strong>+ &rarr; Connectors</strong> and switch on <strong>Twiggy Genie</strong>. Then use the starter prompt below.</li>
+                </ol>
+                <p class="mcp-note">No PowerShell and no files &mdash; works on Claude&rsquo;s phone, web and computer apps. Claude Free accounts can add one custom connector; on Team or Enterprise plans a workspace owner adds it. Claude stores your key encrypted.</p>
               </div>
-              <pre class="code" id="mcpClaudeSetup" tabindex="0"></pre>
             </div>
-            <p class="mcp-note">This only writes Claude&rsquo;s settings file (<code>%APPDATA%\Claude\claude_desktop_config.json</code>) and keeps a backup of the old one.</p>
-          </div>
 
-          <div data-mcp-method-panel="download" hidden>
-            <div class="mcp-where">
-              <strong>Where it works:</strong> the <strong>Claude Desktop</strong> app on this computer.
-              <span class="mcp-local-note">Keep Twiggy running while you use Claude &mdash; leave the <code>npm start</code> terminal open.</span>
-              <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
-            </div>
-            <ol class="mcp-howto">
-              <li>
-                <strong>Download the ready-made config file.</strong> Your key is already inside.
-                <div class="mcp-path-row">
-                  <button class="btn btn-quiet btn-small" id="btnDownloadClaudeConfig" type="button">Download claude_desktop_config.json</button>
+            <div class="mcp-method" data-mcp-option="auto">
+              <button class="mcp-method-tab" id="mcpClaudeMethodAuto" type="button" role="tab" aria-selected="false" aria-controls="mcpClaudePanelAuto" data-mcp-method="auto">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Windows: automatic setup</span>
+                  <span class="mcp-method-hint">Paste one PowerShell command. Keeps your other servers.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpClaudePanelAuto" role="tabpanel" aria-labelledby="mcpClaudeMethodAuto" data-mcp-method-panel="auto" hidden>
+                <div class="mcp-where">
+                  <strong>Where it works:</strong> the <strong>Claude Desktop</strong> app on this computer.
+                  <span class="mcp-local-note">Keep Twiggy running while you use Claude &mdash; leave the <code>npm start</code> terminal open.</span>
+                  <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
                 </div>
-              </li>
-              <li>
-                <strong>Open Claude&rsquo;s folder on your PC.</strong> <span class="os-win-only">Press <kbd>Win</kbd>+<kbd>R</kbd>, paste this folder path and press Enter.</span><span class="os-other-only">Open this folder in Finder / your file manager:</span>
-                <div class="mcp-path-row">
-                  <code class="mcp-path mcp-claude-folder">%APPDATA%\Claude</code>
-                  <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyClaudeFolder2" type="button">Copy folder path</button></span>
-                </div>
-              </li>
-              <li>
-                <strong>Move the downloaded file into that folder</strong> (<code>claude_desktop_config.json</code>) and click <strong>Replace</strong> if asked.
-                <span class="mcp-alt-path">Already have other MCP servers in Claude? Use <strong>Easiest: automatic</strong> or <strong>Do it by hand</strong> instead, so they aren&rsquo;t overwritten.</span>
-              </li>
-              <li><strong>Restart Claude Desktop fully.</strong> Right-click the Claude icon near the clock &rarr; <strong>Quit</strong>, then open Claude again.</li>
-            </ol>
-          </div>
-
-          <div data-mcp-method-panel="manual" hidden>
-            <div class="mcp-where">
-              <strong>Where it works:</strong> the <strong>Claude Desktop</strong> app on this computer.
-              <span class="mcp-local-note">Keep Twiggy running while you use Claude &mdash; leave the <code>npm start</code> terminal open.</span>
-              <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
-            </div>
-            <ol class="mcp-howto">
-              <li>
-                <strong>Open the Claude config file.</strong> In Claude Desktop open <strong>Settings &rarr; Developer &rarr; Edit Config</strong> (if you don&rsquo;t see Settings, click the menu at the top-left first). That opens <code>claude_desktop_config.json</code> in Notepad.
-                <span class="mcp-alt-path"><span class="os-win-only">Can&rsquo;t find it? Press <kbd>Win</kbd>+<kbd>R</kbd>, paste the folder path below and press Enter, then open <code>claude_desktop_config.json</code> in Notepad.</span><span class="os-other-only">Can&rsquo;t find it? Open this file in any text editor:</span></span>
-                <div class="mcp-path-row">
-                  <code class="mcp-path" id="mcpClaudePath">%APPDATA%\Claude\claude_desktop_config.json</code>
-                  <span class="mcp-path-btns">
-                    <button class="btn btn-quiet btn-small" id="btnCopyClaudePath" type="button">Copy file path</button>
-                    <button class="btn btn-quiet btn-small" id="btnCopyClaudeFolder" type="button">Copy folder path</button>
-                  </span>
-                </div>
-              </li>
-              <li>
-                <strong>Paste this config into that file.</strong> Click <strong>Copy</strong> below, then in Notepad press <kbd>Ctrl</kbd>+<kbd>A</kbd> (select all) &rarr; <kbd>Ctrl</kbd>+<kbd>V</kbd> (paste) &rarr; <kbd>Ctrl</kbd>+<kbd>S</kbd> (save). Your key is already filled in.
-                <span class="mcp-alt-path">Already have other servers in the file? Don&rsquo;t replace it &mdash; add just the <code>"twiggy-genie"</code> block inside <code>"mcpServers"</code>.</span>
+                <ol class="mcp-howto">
+                  <li><strong>Copy the setup command below.</strong></li>
+                  <li><strong>Open PowerShell.</strong> Right-click the Windows Start button (bottom-left) &rarr; <strong>Terminal</strong> (or <strong>Windows PowerShell</strong>).</li>
+                  <li><strong>Paste it and press Enter.</strong> Press <kbd>Ctrl</kbd>+<kbd>V</kbd>, then <kbd>Enter</kbd>. It adds Twiggy to Claude&rsquo;s config file and keeps any other servers you already have.</li>
+                  <li><strong>Restart Claude Desktop fully.</strong> Right-click the Claude icon near the clock (system tray) &rarr; <strong>Quit</strong>, then open Claude again and wait about 20 seconds.</li>
+                </ol>
                 <div class="code-card">
                   <div class="code-card-head">
-                    <span>claude_desktop_config.json &mdash; paste into this file</span>
-                    <button class="btn btn-quiet btn-small" id="btnCopyClaudeSnippet" type="button">Copy</button>
+                    <span>PowerShell &mdash; paste into the terminal window</span>
+                    <button class="btn btn-quiet btn-small" id="btnCopyClaudeSetup" type="button">Copy</button>
                   </div>
-                  <pre class="code" id="mcpClaudeSnippet" tabindex="0"></pre>
+                  <pre class="code" id="mcpClaudeSetup" tabindex="0"></pre>
                 </div>
-              </li>
-              <li><strong>Restart Claude Desktop fully.</strong> Close its window, right-click the Claude icon near the clock (system tray) &rarr; <strong>Quit</strong>, then open Claude again and wait about 20 seconds.</li>
-            </ol>
-          </div>
-
-          <div class="mcp-ask">
-            <strong>Then ask Claude to use Twiggy.</strong> Paste this into Claude:
-            <div class="mcp-prompt">
-              <code id="mcpClaudePrompt">Use twiggy-genie to find a veg dish under &#8377;300 in Mumbai and show me an order preview &mdash; don't place it.</code>
-              <button class="btn btn-quiet btn-small" id="btnCopyClaudePrompt" type="button">Copy</button>
+                <p class="mcp-note">This only writes Claude&rsquo;s settings file (<code>%APPDATA%\Claude\claude_desktop_config.json</code>) and keeps a backup of the old one.</p>
+              </div>
             </div>
-            The first time, Claude asks permission to use twiggy-genie &mdash; click <strong>Allow</strong>.
+
+            <div class="mcp-method" data-mcp-option="download">
+              <button class="mcp-method-tab" id="mcpClaudeMethodDownload" type="button" role="tab" aria-selected="false" aria-controls="mcpClaudePanelDownload" data-mcp-method="download">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Download a ready file</span>
+                  <span class="mcp-method-hint">Save claude_desktop_config.json, then move it to Claude&rsquo;s folder.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpClaudePanelDownload" role="tabpanel" aria-labelledby="mcpClaudeMethodDownload" data-mcp-method-panel="download" hidden>
+                <div class="mcp-where">
+                  <strong>Where it works:</strong> the <strong>Claude Desktop</strong> app on this computer.
+                  <span class="mcp-local-note">Keep Twiggy running while you use Claude &mdash; leave the <code>npm start</code> terminal open.</span>
+                  <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
+                </div>
+                <ol class="mcp-howto">
+                  <li>
+                    <strong>Download the ready-made config file.</strong> Your key is already inside.
+                    <div class="mcp-path-row">
+                      <button class="btn btn-quiet btn-small" id="btnDownloadClaudeConfig" type="button">Download claude_desktop_config.json</button>
+                    </div>
+                  </li>
+                  <li>
+                    <strong>Open Claude&rsquo;s folder on your PC.</strong> <span class="os-win-only">Press <kbd>Win</kbd>+<kbd>R</kbd>, paste this folder path and press Enter.</span><span class="os-other-only">Open this folder in Finder / your file manager:</span>
+                    <div class="mcp-path-row">
+                      <code class="mcp-path mcp-claude-folder">%APPDATA%\Claude</code>
+                      <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyClaudeFolder2" type="button">Copy folder path</button></span>
+                    </div>
+                  </li>
+                  <li>
+                    <strong>Move the downloaded file into that folder</strong> (<code>claude_desktop_config.json</code>) and click <strong>Replace</strong> if asked.
+                    <span class="mcp-alt-path">Already have other MCP servers in Claude? Use <strong>Windows: automatic setup</strong> (on Windows) or <strong>Do it by hand</strong> instead, so they aren&rsquo;t overwritten.</span>
+                  </li>
+                  <li><strong>Restart Claude Desktop fully.</strong> Right-click the Claude icon near the clock &rarr; <strong>Quit</strong>, then open Claude again.</li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="mcp-method" data-mcp-option="manual">
+              <button class="mcp-method-tab" id="mcpClaudeMethodManual" type="button" role="tab" aria-selected="false" aria-controls="mcpClaudePanelManual" data-mcp-method="manual">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Do it by hand</span>
+                  <span class="mcp-method-hint">Open Claude&rsquo;s config file and paste the snippet.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpClaudePanelManual" role="tabpanel" aria-labelledby="mcpClaudeMethodManual" data-mcp-method-panel="manual" hidden>
+                <div class="mcp-where">
+                  <strong>Where it works:</strong> the <strong>Claude Desktop</strong> app on this computer.
+                  <span class="mcp-local-note">Keep Twiggy running while you use Claude &mdash; leave the <code>npm start</code> terminal open.</span>
+                  <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
+                </div>
+                <ol class="mcp-howto">
+                  <li>
+                    <strong>Open the Claude config file.</strong> In Claude Desktop open <strong>Settings &rarr; Developer &rarr; Edit Config</strong> (if you don&rsquo;t see Settings, click the menu at the top-left first). That opens <code>claude_desktop_config.json</code> in Notepad.
+                    <span class="mcp-alt-path"><span class="os-win-only">Can&rsquo;t find it? Press <kbd>Win</kbd>+<kbd>R</kbd>, paste the folder path below and press Enter, then open <code>claude_desktop_config.json</code> in Notepad.</span><span class="os-other-only">Can&rsquo;t find it? Open this file in any text editor:</span></span>
+                    <div class="mcp-path-row">
+                      <code class="mcp-path" id="mcpClaudePath">%APPDATA%\Claude\claude_desktop_config.json</code>
+                      <span class="mcp-path-btns">
+                        <button class="btn btn-quiet btn-small" id="btnCopyClaudePath" type="button">Copy file path</button>
+                        <button class="btn btn-quiet btn-small" id="btnCopyClaudeFolder" type="button">Copy folder path</button>
+                      </span>
+                    </div>
+                  </li>
+                  <li>
+                    <strong>Paste this config into that file.</strong> Click <strong>Copy</strong> below, then in Notepad press <kbd>Ctrl</kbd>+<kbd>A</kbd> (select all) &rarr; <kbd>Ctrl</kbd>+<kbd>V</kbd> (paste) &rarr; <kbd>Ctrl</kbd>+<kbd>S</kbd> (save). Your key is already filled in.
+                    <span class="mcp-alt-path">Already have other servers in the file? Don&rsquo;t replace it &mdash; add just the <code>"twiggy-genie"</code> block inside <code>"mcpServers"</code>.</span>
+                    <div class="code-card">
+                      <div class="code-card-head">
+                        <span>claude_desktop_config.json &mdash; paste into this file</span>
+                        <button class="btn btn-quiet btn-small" id="btnCopyClaudeSnippet" type="button">Copy</button>
+                      </div>
+                      <pre class="code" id="mcpClaudeSnippet" tabindex="0"></pre>
+                    </div>
+                  </li>
+                  <li><strong>Restart Claude Desktop fully.</strong> Close its window, right-click the Claude icon near the clock (system tray) &rarr; <strong>Quit</strong>, then open Claude again and wait about 20 seconds.</li>
+                </ol>
+              </div>
+            </div>
           </div>
         </div>
 
         <div class="mcp-panel" id="mcpPanelCursor" role="tabpanel" aria-labelledby="mcpTabCursor" data-mcp-panel="cursor" hidden>
           <div class="mcp-where">
-            <strong>Where it works:</strong> the <strong>Cursor</strong> app on a computer (its chat / agent panel). Cursor isn&rsquo;t available on phones &mdash; on a phone use the website or Claude&rsquo;s connector.
+            <strong>Works on:</strong> the <strong>Cursor</strong> app on a computer (its chat / agent panel). Cursor isn&rsquo;t available on phones &mdash; on a phone, order on this website or use <strong>Claude</strong> above.
             <span class="mcp-local-note">Keep Twiggy running while you use Cursor &mdash; leave the <code>npm start</code> terminal open.</span>
             <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
           </div>
 
-          <div class="seg mcp-methods" role="tablist" aria-label="How to add Twiggy to Cursor">
-            <button class="seg-btn is-active" id="mcpCursorMethodDeeplink" type="button" role="tab" aria-selected="true" data-mcp-method="deeplink">Easiest: one click</button>
-            <button class="seg-btn" id="mcpCursorMethodAuto" type="button" role="tab" aria-selected="false" data-mcp-method="auto">Windows: automatic</button>
-            <button class="seg-btn" id="mcpCursorMethodDownload" type="button" role="tab" aria-selected="false" data-mcp-method="download">Download file</button>
-            <button class="seg-btn" id="mcpCursorMethodManual" type="button" role="tab" aria-selected="false" data-mcp-method="manual">By hand</button>
-          </div>
-
-          <div data-mcp-method-panel="deeplink">
-            <ol class="mcp-howto">
-              <li>
-                <strong>On the computer where Cursor is installed, click this button.</strong> Your key is already inside the link (treat the link like a password):
-                <div class="mcp-path-row">
-                  <a class="btn btn-marigold btn-small" id="mcpCursorInstallLink" href="#" role="button">Open Cursor and add Twiggy</a>
-                  <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyCursorInstallLink" type="button">Copy link</button></span>
-                </div>
-                <span class="mcp-alt-path">Nothing happened? Cursor may not be installed on this device, or the browser blocked the Cursor link. Use <strong>Download file</strong> or <strong>By hand</strong> instead &mdash; they work everywhere.</span>
-              </li>
-              <li><strong>Approve it in Cursor.</strong> Your browser may first ask to open Cursor; then Cursor asks to install the <code>twiggy-genie</code> MCP server &mdash; accept it.</li>
-              <li><strong>Switch it on in Cursor.</strong> Open <strong>Settings &rarr; MCP</strong> and make sure <strong>twiggy-genie</strong> is switched on (it turns green).</li>
-            </ol>
-            <p class="mcp-note">This uses Cursor&rsquo;s own one-click install link. If it doesn&rsquo;t open Cursor, the other three options above add Twiggy by file instead.</p>
-          </div>
-
-          <div data-mcp-method-panel="auto" hidden>
-            <ol class="mcp-howto">
-              <li><strong>Copy the setup command below.</strong></li>
-              <li><strong>Open PowerShell.</strong> Right-click the Windows Start button (bottom-left) &rarr; <strong>Terminal</strong> (or <strong>Windows PowerShell</strong>).</li>
-              <li><strong>Paste it and press Enter.</strong> Press <kbd>Ctrl</kbd>+<kbd>V</kbd>, then <kbd>Enter</kbd>. It adds Twiggy to Cursor&rsquo;s MCP file and keeps any other servers you already have.</li>
-              <li><strong>Switch it on in Cursor.</strong> Open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
-            </ol>
-            <div class="code-card">
-              <div class="code-card-head">
-                <span>PowerShell &mdash; paste into the terminal window</span>
-                <button class="btn btn-quiet btn-small" id="btnCopyCursorSetup" type="button">Copy</button>
+          <div class="mcp-methods" role="tablist" aria-label="How to add Twiggy to Cursor" aria-orientation="vertical">
+            <div class="mcp-method is-open" data-mcp-option="deeplink">
+              <button class="mcp-method-tab is-active" id="mcpCursorMethodDeeplink" type="button" role="tab" aria-selected="true" aria-controls="mcpCursorPanelDeeplink" data-mcp-method="deeplink">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">One-click install <span class="mcp-pill">Easiest &middot; computer only</span></span>
+                  <span class="mcp-method-hint">Opens Cursor with Twiggy already filled in.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpCursorPanelDeeplink" role="tabpanel" aria-labelledby="mcpCursorMethodDeeplink" data-mcp-method-panel="deeplink">
+                <ol class="mcp-howto">
+                  <li>
+                    <strong>On the computer where Cursor is installed, click this button.</strong> Your key is already inside the link (treat the link like a password):
+                    <div class="mcp-path-row">
+                      <a class="btn btn-marigold btn-small" id="mcpCursorInstallLink" href="#" role="button">Open Cursor and add Twiggy</a>
+                      <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyCursorInstallLink" type="button">Copy link</button></span>
+                    </div>
+                    <span class="mcp-alt-path">Nothing happened? Cursor may not be installed on this device, or the browser blocked the Cursor link. Use <strong>Download a ready file</strong> or <strong>Do it by hand</strong> instead &mdash; they work everywhere.</span>
+                  </li>
+                  <li><strong>Approve it in Cursor.</strong> Your browser may first ask to open Cursor; then Cursor asks to install the <code>twiggy-genie</code> MCP server &mdash; accept it.</li>
+                  <li><strong>Turn it on in Cursor.</strong> Open <strong>Settings &rarr; MCP</strong> and make sure <strong>twiggy-genie</strong> is switched on (it turns green).</li>
+                </ol>
+                <p class="mcp-note">This uses Cursor&rsquo;s own one-click install link. If it doesn&rsquo;t open Cursor, the other three options in this list add Twiggy by file instead.</p>
               </div>
-              <pre class="code" id="mcpCursorSetup" tabindex="0"></pre>
             </div>
-            <p class="mcp-note">This only writes Cursor&rsquo;s MCP settings file (<code>%USERPROFILE%\.cursor\mcp.json</code>) and keeps a backup of the old one.</p>
-          </div>
 
-          <div data-mcp-method-panel="download" hidden>
-            <ol class="mcp-howto">
-              <li>
-                <strong>Download the ready-made file.</strong> Your key is already inside.
-                <div class="mcp-path-row">
-                  <button class="btn btn-quiet btn-small" id="btnDownloadCursorConfig" type="button">Download mcp.json</button>
-                </div>
-              </li>
-              <li>
-                <strong>Open Cursor&rsquo;s <code>.cursor</code> folder on your PC.</strong> <span class="os-win-only">Press <kbd>Win</kbd>+<kbd>R</kbd>, paste this folder path and press Enter.</span><span class="os-other-only">Open this folder in Finder / your file manager:</span>
-                <div class="mcp-path-row">
-                  <code class="mcp-path mcp-cursor-folder">%USERPROFILE%\.cursor</code>
-                  <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyCursorFolder2" type="button">Copy folder path</button></span>
-                </div>
-              </li>
-              <li>
-                <strong>Move the downloaded <code>mcp.json</code> into that folder</strong> and click <strong>Replace</strong> if asked. If the folder doesn&rsquo;t exist yet, use <strong>Easiest: automatic</strong> instead &mdash; it creates the folder for you.
-                <span class="mcp-alt-path">Already have other MCP servers in Cursor? Use <strong>Easiest: automatic</strong> or <strong>Do it by hand</strong> so they aren&rsquo;t overwritten.</span>
-              </li>
-              <li><strong>Switch it on.</strong> In Cursor open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
-            </ol>
-          </div>
-
-          <div data-mcp-method-panel="manual" hidden>
-            <ol class="mcp-howto">
-              <li>
-                <strong>Open Cursor&rsquo;s MCP file.</strong> In Cursor open <strong>Settings &rarr; MCP</strong> (or edit the file directly). The file is <code>mcp.json</code> inside your <code>.cursor</code> folder:
-                <span class="mcp-alt-path"><span class="os-win-only">Press <kbd>Win</kbd>+<kbd>R</kbd>, paste the folder path below and press Enter. If <code>mcp.json</code> isn&rsquo;t there yet, create it: right-click &rarr; New &rarr; Text Document, name it <code>mcp.json</code> (remove <code>.txt</code>) and open it in Notepad.</span><span class="os-other-only">If <code>mcp.json</code> isn&rsquo;t there yet, create it in the <code>.cursor</code> folder and open it in a text editor.</span></span>
-                <div class="mcp-path-row">
-                  <code class="mcp-path" id="mcpCursorPath">%USERPROFILE%\.cursor\mcp.json</code>
-                  <span class="mcp-path-btns">
-                    <button class="btn btn-quiet btn-small" id="btnCopyCursorPath" type="button">Copy file path</button>
-                    <button class="btn btn-quiet btn-small" id="btnCopyCursorFolder" type="button">Copy folder path</button>
-                  </span>
-                </div>
-              </li>
-              <li>
-                <strong>Paste this config into that file.</strong> In Notepad press <kbd>Ctrl</kbd>+<kbd>A</kbd> &rarr; <kbd>Ctrl</kbd>+<kbd>V</kbd> &rarr; <kbd>Ctrl</kbd>+<kbd>S</kbd>. Your key is already filled in.
-                <span class="mcp-alt-path">Already have other servers in the file? Keep them and add just the <code>"twiggy-genie"</code> block inside <code>"mcpServers"</code>.</span>
+            <div class="mcp-method" data-mcp-option="auto">
+              <button class="mcp-method-tab" id="mcpCursorMethodAuto" type="button" role="tab" aria-selected="false" aria-controls="mcpCursorPanelAuto" data-mcp-method="auto">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Windows: automatic setup</span>
+                  <span class="mcp-method-hint">Paste one PowerShell command. Keeps your other servers.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpCursorPanelAuto" role="tabpanel" aria-labelledby="mcpCursorMethodAuto" data-mcp-method-panel="auto" hidden>
+                <ol class="mcp-howto">
+                  <li><strong>Copy the setup command below.</strong></li>
+                  <li><strong>Open PowerShell.</strong> Right-click the Windows Start button (bottom-left) &rarr; <strong>Terminal</strong> (or <strong>Windows PowerShell</strong>).</li>
+                  <li><strong>Paste it and press Enter.</strong> Press <kbd>Ctrl</kbd>+<kbd>V</kbd>, then <kbd>Enter</kbd>. It adds Twiggy to Cursor&rsquo;s MCP file and keeps any other servers you already have.</li>
+                  <li><strong>Switch it on in Cursor.</strong> Open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
+                </ol>
                 <div class="code-card">
                   <div class="code-card-head">
-                    <span>mcp.json &mdash; paste into this file</span>
-                    <button class="btn btn-quiet btn-small" id="btnCopyCursorSnippet" type="button">Copy</button>
+                    <span>PowerShell &mdash; paste into the terminal window</span>
+                    <button class="btn btn-quiet btn-small" id="btnCopyCursorSetup" type="button">Copy</button>
                   </div>
-                  <pre class="code" id="mcpCursorSnippet" tabindex="0"></pre>
+                  <pre class="code" id="mcpCursorSetup" tabindex="0"></pre>
                 </div>
-              </li>
-              <li><strong>Switch it on.</strong> In Cursor open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
-            </ol>
-          </div>
+                <p class="mcp-note">This only writes Cursor&rsquo;s MCP settings file (<code>%USERPROFILE%\.cursor\mcp.json</code>) and keeps a backup of the old one.</p>
+              </div>
+            </div>
 
-          <div class="mcp-ask">
-            <strong>Then ask Cursor&rsquo;s agent to use Twiggy.</strong> Paste this in the Agent chat:
-            <div class="mcp-prompt">
-              <code id="mcpCursorPrompt">Use twiggy-genie to find a veg dish under &#8377;300 in Mumbai and show me an order preview &mdash; don't place it.</code>
-              <button class="btn btn-quiet btn-small" id="btnCopyCursorPrompt" type="button">Copy</button>
+            <div class="mcp-method" data-mcp-option="download">
+              <button class="mcp-method-tab" id="mcpCursorMethodDownload" type="button" role="tab" aria-selected="false" aria-controls="mcpCursorPanelDownload" data-mcp-method="download">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Download a ready file</span>
+                  <span class="mcp-method-hint">Save mcp.json, then move it into Cursor&rsquo;s <code>.cursor</code> folder.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpCursorPanelDownload" role="tabpanel" aria-labelledby="mcpCursorMethodDownload" data-mcp-method-panel="download" hidden>
+                <ol class="mcp-howto">
+                  <li>
+                    <strong>Download the ready-made file.</strong> Your key is already inside.
+                    <div class="mcp-path-row">
+                      <button class="btn btn-quiet btn-small" id="btnDownloadCursorConfig" type="button">Download mcp.json</button>
+                    </div>
+                  </li>
+                  <li>
+                    <strong>Open Cursor&rsquo;s <code>.cursor</code> folder on your PC.</strong> <span class="os-win-only">Press <kbd>Win</kbd>+<kbd>R</kbd>, paste this folder path and press Enter.</span><span class="os-other-only">Open this folder in Finder / your file manager:</span>
+                    <div class="mcp-path-row">
+                      <code class="mcp-path mcp-cursor-folder">%USERPROFILE%\.cursor</code>
+                      <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyCursorFolder2" type="button">Copy folder path</button></span>
+                    </div>
+                  </li>
+                  <li>
+                    <strong>Move the downloaded <code>mcp.json</code> into that folder</strong> and click <strong>Replace</strong> if asked. If the folder doesn&rsquo;t exist yet on Windows, use <strong>Windows: automatic setup</strong> instead &mdash; it creates the folder for you.
+                    <span class="mcp-alt-path">Already have other MCP servers in Cursor? Use <strong>Windows: automatic setup</strong> (on Windows) or <strong>Do it by hand</strong> so they aren&rsquo;t overwritten.</span>
+                  </li>
+                  <li><strong>Switch it on.</strong> In Cursor open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
+                </ol>
+              </div>
+            </div>
+
+            <div class="mcp-method" data-mcp-option="manual">
+              <button class="mcp-method-tab" id="mcpCursorMethodManual" type="button" role="tab" aria-selected="false" aria-controls="mcpCursorPanelManual" data-mcp-method="manual">
+                <span class="mcp-method-dot" aria-hidden="true"></span>
+                <span class="mcp-method-copy">
+                  <span class="mcp-method-title">Do it by hand</span>
+                  <span class="mcp-method-hint">Open Cursor&rsquo;s MCP file and paste the snippet.</span>
+                </span>
+              </button>
+              <div class="mcp-method-panel" id="mcpCursorPanelManual" role="tabpanel" aria-labelledby="mcpCursorMethodManual" data-mcp-method-panel="manual" hidden>
+                <ol class="mcp-howto">
+                  <li>
+                    <strong>Open Cursor&rsquo;s MCP file.</strong> In Cursor open <strong>Settings &rarr; MCP</strong> (or edit the file directly). The file is <code>mcp.json</code> inside your <code>.cursor</code> folder:
+                    <span class="mcp-alt-path"><span class="os-win-only">Press <kbd>Win</kbd>+<kbd>R</kbd>, paste the folder path below and press Enter. If <code>mcp.json</code> isn&rsquo;t there yet, create it: right-click &rarr; New &rarr; Text Document, name it <code>mcp.json</code> (remove <code>.txt</code>) and open it in Notepad.</span><span class="os-other-only">If <code>mcp.json</code> isn&rsquo;t there yet, create it in the <code>.cursor</code> folder and open it in a text editor.</span></span>
+                    <div class="mcp-path-row">
+                      <code class="mcp-path" id="mcpCursorPath">%USERPROFILE%\.cursor\mcp.json</code>
+                      <span class="mcp-path-btns">
+                        <button class="btn btn-quiet btn-small" id="btnCopyCursorPath" type="button">Copy file path</button>
+                        <button class="btn btn-quiet btn-small" id="btnCopyCursorFolder" type="button">Copy folder path</button>
+                      </span>
+                    </div>
+                  </li>
+                  <li>
+                    <strong>Paste this config into that file.</strong> In Notepad press <kbd>Ctrl</kbd>+<kbd>A</kbd> &rarr; <kbd>Ctrl</kbd>+<kbd>V</kbd> &rarr; <kbd>Ctrl</kbd>+<kbd>S</kbd>. Your key is already filled in.
+                    <span class="mcp-alt-path">Already have other servers in the file? Keep them and add just the <code>"twiggy-genie"</code> block inside <code>"mcpServers"</code>.</span>
+                    <div class="code-card">
+                      <div class="code-card-head">
+                        <span>mcp.json &mdash; paste into this file</span>
+                        <button class="btn btn-quiet btn-small" id="btnCopyCursorSnippet" type="button">Copy</button>
+                      </div>
+                      <pre class="code" id="mcpCursorSnippet" tabindex="0"></pre>
+                    </div>
+                  </li>
+                  <li><strong>Switch it on.</strong> In Cursor open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
+                </ol>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="mcp-panel" id="mcpPanelOther" role="tabpanel" aria-labelledby="mcpTabOther" data-mcp-panel="other" hidden>
           <div class="mcp-where">
-            <strong>Where it works:</strong> any AI app that can add a custom <strong>MCP</strong> server using <strong>Streamable HTTP</strong> and a request header.
+            <strong>Works with:</strong> any AI app that lets you add a custom <strong>MCP server</strong> using a <strong>Streamable HTTP</strong> URL and a request header.
           </div>
           <ol class="mcp-howto">
-            <li>In that app, add a server named <code>twiggy-genie</code>.</li>
-            <li>Server address: <code id="mcpUrlOther">/mcp</code></li>
-            <li>Add this request header (click <strong>Copy</strong>):</li>
+            <li><strong>Add a custom MCP server</strong> named <code>twiggy-genie</code>.</li>
+            <li>
+              <strong>Paste the server address:</strong>
+              <div class="mcp-path-row">
+                <code class="mcp-path" id="mcpUrlOther"></code>
+                <span class="mcp-path-btns"><button class="btn btn-quiet btn-small" id="btnCopyOtherUrl" type="button">Copy server address</button></span>
+              </div>
+            </li>
+            <li>
+              <strong>Add this request header</strong> (click Copy):
+              <div class="token-box is-tall">
+                <code id="mcpHeaderLine"></code>
+                <button class="btn btn-quiet btn-small" id="btnCopyHeader" type="button">Copy</button>
+              </div>
+            </li>
+            <li>
+              <strong>Or copy the whole config JSON</strong> if your app uses the common <code>mcpServers</code> format:
+              <div class="code-card">
+                <div class="code-card-head">
+                  <span>Config JSON &mdash; server address and header included</span>
+                  <button class="btn btn-quiet btn-small" id="btnCopyOtherSnippet" type="button">Copy</button>
+                </div>
+                <pre class="code" id="mcpOtherSnippet" tabindex="0"></pre>
+              </div>
+            </li>
           </ol>
-          <div class="token-box is-tall">
-            <code id="mcpHeaderLine"></code>
-            <button class="btn btn-quiet btn-small" id="btnCopyHeader" type="button">Copy</button>
-          </div>
           <details class="mcp-advanced">
             <summary>Advanced: test from a terminal (curl)</summary>
             <div class="code-wrap">
@@ -693,14 +756,45 @@
             </div>
           </details>
           <div class="mcp-chatgpt-note">
-            <strong>Using ChatGPT?</strong> ChatGPT can&rsquo;t connect to Twiggy yet. Its custom MCP servers are limited to <strong>Business, Enterprise or Edu</strong> workspaces, must use a public HTTPS address, and sign people in with OAuth &mdash; ChatGPT doesn&rsquo;t take a copied key like Twiggy&rsquo;s. For now, order on this website or use the <strong>Claude Desktop</strong> / <strong>Cursor</strong> tabs above.
+            <strong>Using ChatGPT?</strong> ChatGPT can&rsquo;t connect to Twiggy today. Its custom MCP servers are limited to <strong>Business, Enterprise or Edu</strong> workspaces, must use a public HTTPS address, and sign people in with OAuth &mdash; ChatGPT doesn&rsquo;t accept a copied key like Twiggy&rsquo;s. For now, order on this website or use <strong>Claude</strong> (works on phone, web and computer) or <strong>Cursor</strong> from the tabs above.
           </div>
         </div>
       </li>
     </ol>
 
-    <div class="mcp-tools">
-      <h3>The eight tools</h3>
+    <div class="mcp-use">
+      <h3>Once it&rsquo;s connected, just talk normally</h3>
+      <p>No tool names to remember &mdash; your AI app picks the right Twiggy tool. For example:</p>
+      <ul class="mcp-examples">
+        <li>&ldquo;Find a veg dinner under &#8377;300 open now in Mumbai.&rdquo;</li>
+        <li>&ldquo;Add the paneer roll from Spice Route to my cart.&rdquo;</li>
+        <li>&ldquo;What&rsquo;s in my cart? Remove the coke.&rdquo;</li>
+        <li>&ldquo;Preview my order, then place it.&rdquo;</li>
+        <li>&ldquo;Where is my order?&rdquo;</li>
+        <li>&ldquo;Cancel my order if it hasn&rsquo;t started.&rdquo;</li>
+      </ul>
+      <div class="mcp-prompt">
+        <div class="mcp-prompt-text">
+          <span class="mcp-prompt-label">First try &mdash; copy this starter prompt into your AI app:</span>
+          <code id="mcpPrompt">Use twiggy-genie to find a veg dish under &#8377;300 in Mumbai and show me an order preview &mdash; don't place it.</code>
+        </div>
+        <button class="btn btn-quiet btn-small" id="btnCopyPrompt" type="button">Copy</button>
+      </div>
+      <p class="mcp-note">The first time, your AI app asks permission to use twiggy-genie &mdash; click <strong>Allow</strong>.</p>
+    </div>
+
+    <details class="mcp-good">
+      <summary>Good to know: settings, safety &amp; troubleshooting</summary>
+      <div class="mcp-good-body">
+        <p><strong>Your key uses your current settings.</strong> City, address, diet, allergens and budget are copied from your Twiggy profile when you create the key. Changed your settings on Twiggy? Create a new key and update it in your AI app.</p>
+        <p><strong>Twiggy still checks every rule.</strong> Allergens, diet, budget, one restaurant per cart, a preview code before any order, and an extra confirmation above &#8377;2,000 &mdash; the AI cannot skip them.</p>
+        <p><strong>The first reply can take about 30 seconds.</strong> The free live server sleeps when nobody is using it. Wait a moment and ask again.</p>
+        <p><strong>No Twiggy in the chat?</strong> Check the connector is switched on for that chat. After changing a config file, quit and reopen Claude Desktop or Cursor fully. Lost your key? Create a new one above and replace it in your AI app.</p>
+      </div>
+    </details>
+
+    <details class="mcp-tools">
+      <summary>For developers: the eight tools Twiggy gives your AI app</summary>
       <div class="tool-grid">
         <span><code>search_restaurants</code> cuisine, veg, price, rating, ETA (= prep + travel)</span>
         <span><code>get_menu</code> every dish, with allowed / blocked + reason</span>
@@ -711,7 +805,7 @@
         <span><code>track_order</code> live status from the simulator</span>
         <span><code>cancel_order</code> until PREPARING ends</span>
       </div>
-    </div>
+    </details>
   </div>
 </div>
 

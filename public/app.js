@@ -2557,6 +2557,10 @@
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     }
+    for (const wrap of panel.querySelectorAll(".mcp-method")) {
+      const tab = wrap.querySelector("[data-mcp-method]");
+      wrap.classList.toggle("is-open", !!tab && tab.dataset.mcpMethod === name);
+    }
     for (const el of panel.querySelectorAll("[data-mcp-method-panel]")) {
       el.hidden = el.dataset.mcpMethodPanel !== name;
     }
@@ -2588,8 +2592,8 @@
     const { claudeText, cursorText, headerLine, curlText } = mcpSnippets(state.mcpToken);
     const paths = mcpPaths();
     document.documentElement.dataset.os = isWin ? "win" : "other";
-    $("mcpUrl").textContent = origin + "/mcp";
     $("mcpUrlOther").textContent = origin + "/mcp";
+    $("mcpOtherSnippet").textContent = cursorText;
     $("mcpClaudeSnippet").textContent = claudeText;
     $("mcpCursorSnippet").textContent = cursorText;
     $("mcpClaudeSetup").textContent = powershellSetupCommand("claude", state.mcpToken);
@@ -2698,15 +2702,15 @@
       const names = tools.map((t) => t.name).filter(Boolean);
       setMcpTestStatus(
         "ok",
-        `Connected \u2014 Twiggy answered with ${names.length} tools: ${names.join(", ")}. Now add the config below to your AI app.`
+        `Connected \u2014 Twiggy answered with ${names.length} tools: ${names.join(", ")}. Now add Twiggy to your AI app in step 3.`
       );
-      toast("Connected \u2014 MCP is working.");
+      toast("Connected \u2014 Twiggy is ready for your AI app.");
     } catch (err) {
       const detail = err && err.message ? err.message : "no response";
-      setMcpTestStatus(
-        "err",
-        `Couldn't connect: ${detail}. Make sure Twiggy is running on this computer, then create a new key and try again.`
-      );
+      const hint = mcpPageIsLocal()
+        ? "Make sure Twiggy is running on this computer, then create a new key and try again."
+        : "The live server may be waking up \u2014 wait 30 seconds and press Test connection again.";
+      setMcpTestStatus("err", `Couldn't connect: ${detail}. ${hint}`);
     } finally {
       if (btn) btn.disabled = !state.mcpToken;
     }
@@ -2742,7 +2746,7 @@
       if (btn) btn.textContent = "Create a new key";
       setMcpTestStatus(null);
       renderMcpSnippets();
-      toast("Key created for a fresh test profile with your current settings.");
+      toast("Key created \u2014 it uses your current city, diet, allergens and budget.");
       void testMcpConnection();
     } catch (err) {
       toast(err.message || "Couldn't create a key.", true);
@@ -2754,7 +2758,7 @@
   function selectTextForManualCopy(text) {
     try {
       const candidates = document.querySelectorAll(
-        "pre.code, #mcpToken, #mcpClaudeKey, #mcpHeaderLine, #mcpClaudePrompt, #mcpCursorPrompt, #mcpClaudeSetup, #mcpCursorSetup, #mcpClaudeConnectorUrl, code.mcp-path"
+        "pre.code, #mcpToken, #mcpClaudeKey, #mcpHeaderLine, #mcpPrompt, #mcpOtherSnippet, #mcpClaudeSetup, #mcpCursorSetup, #mcpClaudeConnectorUrl, code.mcp-path"
       );
       for (const el of candidates) {
         if (el.textContent !== text) continue;
@@ -3068,8 +3072,9 @@
     $("btnCopyCursorPath").addEventListener("click", () => copyText(mcpPaths().cursorFile, "File path copied."));
     $("btnCopyCursorFolder").addEventListener("click", () => copyText(mcpPaths().cursorFolder, "Folder path copied."));
     $("btnCopyCursorFolder2").addEventListener("click", () => copyText(mcpPaths().cursorFolder, "Folder path copied."));
-    $("btnCopyClaudePrompt").addEventListener("click", () => copyText($("mcpClaudePrompt").textContent, "Example prompt copied."));
-    $("btnCopyCursorPrompt").addEventListener("click", () => copyText($("mcpCursorPrompt").textContent, "Example prompt copied."));
+    $("btnCopyOtherUrl").addEventListener("click", () => copyText($("mcpUrlOther").textContent, "Server address copied."));
+    $("btnCopyOtherSnippet").addEventListener("click", () => copyText($("mcpOtherSnippet").textContent, "Config JSON copied."));
+    $("btnCopyPrompt").addEventListener("click", () => copyText($("mcpPrompt").textContent, "Starter prompt copied."));
     $("btnCopyHeader").addEventListener("click", () => copyText($("mcpHeaderLine").textContent, "Authorization header copied."));
     $("btnCopyCurl").addEventListener("click", () => copyText($("mcpCurl").textContent, "curl commands copied."));
     for (const btn of document.querySelectorAll("[data-mcp-method]")) {
