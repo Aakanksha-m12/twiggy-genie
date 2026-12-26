@@ -2421,6 +2421,30 @@
     return /Windows/i.test(ua) || /Win/i.test(navigator.platform || "");
   }
 
+  const LIVE_ORIGIN = "https://twiggy-genie-vmls.onrender.com";
+
+  function mcpPageIsLocal() {
+    return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(window.location.origin);
+  }
+
+  // Claude's custom connectors connect from Anthropic's servers, so they need the deployed HTTPS URL.
+  function mcpClaudeConnectorUrl() {
+    const origin = window.location.origin;
+    const reachable = window.location.protocol === "https:" && !mcpPageIsLocal();
+    return (reachable ? origin : LIVE_ORIGIN) + "/mcp";
+  }
+
+  function cursorInstallUrl(token) {
+    const cfg = JSON.stringify({
+      url: window.location.origin + "/mcp",
+      headers: { Authorization: "Bearer " + (token || "<YOUR_KEY>") },
+    });
+    return "cursor://anysphere.cursor-deeplink/mcp/install?name=twiggy-genie&config=" + encodeURIComponent(btoa(cfg));
+  }
+
+  let mcpClaudePicked = "";
+  let mcpCursorPicked = "";
+
   function mcpSnippets(token) {
     const origin = window.location.origin;
     const mcpUrl = origin + "/mcp";
@@ -2558,8 +2582,9 @@
 
   function renderMcpSnippets() {
     const origin = window.location.origin;
-    const isLocal = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(origin);
+    const isLocal = mcpPageIsLocal();
     const isWin = isWindowsClient();
+    const canConnector = window.location.protocol === "https:" && !isLocal;
     const { claudeText, cursorText, headerLine, curlText } = mcpSnippets(state.mcpToken);
     const paths = mcpPaths();
     document.documentElement.dataset.os = isWin ? "win" : "other";
@@ -2573,6 +2598,16 @@
     $("mcpCurl").textContent = curlText;
     $("mcpClaudePath").textContent = paths.claudeFile;
     $("mcpCursorPath").textContent = paths.cursorFile;
+    $("mcpClaudeConnectorUrl").textContent = mcpClaudeConnectorUrl();
+    $("mcpCursorInstallLink").href = cursorInstallUrl(state.mcpToken);
+    if (state.mcpToken) {
+      $("mcpClaudeKey").textContent = state.mcpToken;
+      $("mcpClaudeKeyBox").hidden = false;
+      $("mcpClaudeKeyNone").hidden = true;
+    } else {
+      $("mcpClaudeKeyBox").hidden = true;
+      $("mcpClaudeKeyNone").hidden = false;
+    }
     const modal = $("mcpModal");
     if (modal) {
       for (const el of modal.querySelectorAll(".mcp-claude-folder")) el.textContent = paths.claudeFolder;
@@ -2580,10 +2615,11 @@
       for (const el of modal.querySelectorAll(".mcp-local-note")) el.hidden = !isLocal;
       for (const el of modal.querySelectorAll(".mcp-remote-note")) el.hidden = isLocal;
     }
-    if (!isWin) {
-      showMcpMethod("mcpPanelClaude", "manual");
-      showMcpMethod("mcpPanelCursor", "manual");
-    }
+    const localNote = $("mcpConnectorLocalNote");
+    if (localNote) localNote.hidden = canConnector;
+    const claudeDefault = canConnector ? "connector" : isWin ? "auto" : "manual";
+    showMcpMethod("mcpPanelClaude", mcpClaudePicked || claudeDefault);
+    showMcpMethod("mcpPanelCursor", mcpCursorPicked || "deeplink");
   }
 
   function showMcpTab(name) {
@@ -2718,7 +2754,7 @@
   function selectTextForManualCopy(text) {
     try {
       const candidates = document.querySelectorAll(
-        "pre.code, #mcpToken, #mcpHeaderLine, #mcpClaudePrompt, #mcpCursorPrompt, #mcpClaudeSetup, #mcpCursorSetup, code.mcp-path"
+        "pre.code, #mcpToken, #mcpClaudeKey, #mcpHeaderLine, #mcpClaudePrompt, #mcpCursorPrompt, #mcpClaudeSetup, #mcpCursorSetup, #mcpClaudeConnectorUrl, code.mcp-path"
       );
       for (const el of candidates) {
         if (el.textContent !== text) continue;
@@ -2999,6 +3035,27 @@
     $("btnCreateMcpToken").addEventListener("click", createMcpToken);
     $("btnCopyToken").addEventListener("click", () => copyText(state.mcpToken || "", "Key copied."));
     $("btnTestMcp").addEventListener("click", testMcpConnection);
+    $("btnCopyClaudeKey").addEventListener("click", () => {
+      if (!state.mcpToken) {
+        toast("Create your key in step 1 first.", true);
+        return;
+      }
+      copyText(state.mcpToken, "Key copied.");
+    });
+    $("btnCopyClaudeConnectorUrl").addEventListener("click", () => copyText($("mcpClaudeConnectorUrl").textContent, "Server address copied."));
+    $("mcpCursorInstallLink").addEventListener("click", (event) => {
+      if (!state.mcpToken) {
+        event.preventDefault();
+        toast("Create your key in step 1 first.", true);
+      }
+    });
+    $("btnCopyCursorInstallLink").addEventListener("click", () => {
+      if (!state.mcpToken) {
+        toast("Create your key in step 1 first.", true);
+        return;
+      }
+      copyText($("mcpCursorInstallLink").href, "Cursor install link copied.");
+    });
     $("btnCopyClaudeSnippet").addEventListener("click", () => copyText($("mcpClaudeSnippet").textContent, "Claude Desktop config copied."));
     $("btnCopyCursorSnippet").addEventListener("click", () => copyText($("mcpCursorSnippet").textContent, "Cursor config copied."));
     $("btnCopyClaudeSetup").addEventListener("click", () => copyText($("mcpClaudeSetup").textContent, "PowerShell setup command copied."));
@@ -3018,7 +3075,10 @@
     for (const btn of document.querySelectorAll("[data-mcp-method]")) {
       btn.addEventListener("click", () => {
         const panel = btn.closest(".mcp-panel");
-        if (panel) showMcpMethod(panel.id, btn.dataset.mcpMethod);
+        if (!panel) return;
+        if (panel.id === "mcpPanelClaude") mcpClaudePicked = btn.dataset.mcpMethod;
+        if (panel.id === "mcpPanelCursor") mcpCursorPicked = btn.dataset.mcpMethod;
+        showMcpMethod(panel.id, btn.dataset.mcpMethod);
       });
     }
     for (const btn of document.querySelectorAll("[data-mcp-tab]")) {
