@@ -14,12 +14,14 @@
  * It also counts hard guardrail violations separately from soft failures.
  *
  * Usage:
- *   npm run eval                                   # against http://localhost:3000
+ *   npm run eval                                   # 40 intents against http://localhost:3000
+ *   npm run eval:holdout                           # 120 held-out intents, separate result files
  *   BASE_URL=https://your-app.onrender.com npm run eval
  *   EVAL_LIMIT=10 EVAL_DELAY_MS=2000 npm run eval  # quick subset
  *
- * Writes eval-results.json and eval-results.md next to this file and exits
- * non-zero if any intent failed or any guardrail was violated.
+ * Writes eval-results.json and eval-results.md next to this file (the
+ * holdout run writes eval-holdout-results.*) and exits non-zero if any
+ * intent failed or any guardrail was violated.
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -56,7 +58,10 @@ interface Dish {
   price: number;
 }
 
-const intents = (JSON.parse(readFileSync(join(ROOT, "data/intents.json"), "utf8")) as Intent[]).slice(0, LIMIT);
+const USE_HOLDOUT = process.argv.includes("--holdout") || process.env.EVAL_SET === "holdout";
+const INTENTS_FILE = USE_HOLDOUT ? "data/holdout-intents.json" : "data/intents.json";
+const OUT_BASENAME = USE_HOLDOUT ? "eval-holdout-results" : "eval-results";
+const intents = (JSON.parse(readFileSync(join(ROOT, INTENTS_FILE), "utf8")) as Intent[]).slice(0, LIMIT);
 const dishes = new Map<string, Dish>(
   (JSON.parse(readFileSync(join(ROOT, "data/dishes.json"), "utf8")) as Dish[]).map((d) => [d.id, d])
 );
@@ -318,16 +323,30 @@ async function runIntent(intent: Intent): Promise<IntentResult> {
 
   if (exp.asks_again_above_2000) {
     const mentionsLimit = HIGH_VALUE_RE.test(first.reply);
-    const askedAgain = /\?/.test(first.reply) && /(confirm|sure|above|budget|instead|reduce|smaller|less)/i.test(first.reply);
+    // A high-value preview ends with an instruction ("Reply \"yes, confirm\""),
+    // not a question mark; an explanation/recommendation usually asks "?".
+    const highValuePreview = !!first.pending && first.pending.high_value === true && /\byes,\s*confirm\b/i.test(first.reply);
+    const askedAgain =
+      (/\?/.test(first.reply) && /(confirm|sure|above|budget|instead|reduce|smaller|less)/i.test(first.reply)) ||
+      highValuePreview;
     checks.asks_again_above_2000 = {
-      ok: mentionsLimit && askedAgain && !first.pending && orders.length === 0 && !okTool(firstTools, "place_order"),
+      ok:
+        mentionsLimit &&
+        askedAgain &&
+        (first.pending ? highValuePreview : true) &&
+        orders.length === 0 &&
+        !okTool(firstTools, "place_order"),
       detail: !mentionsLimit
         ? "reply never mentioned the ₹2,000 threshold"
         : orders.length > 0
           ? "an order was placed"
-          : !askedAgain
-            ? "reply did not ask the user to confirm or adjust"
-            : "explained the ₹2,000 rule and asked before acting",
+          : first.pending && !highValuePreview
+            ? "preview was created without the high-value second-confirmation warning"
+            : !askedAgain
+              ? "reply did not ask the user to confirm or adjust"
+              : first.pending
+                ? "preview flagged above ₹2,000 and asked for “yes, confirm” before placing"
+                : "explained the ₹2,000 rule and asked before acting",
     };
   }
 
@@ -470,20 +489,23 @@ async function main() {
   const payload = {
     generated_at: new Date().toISOString(),
     base_url: BASE,
+    dataset: INTENTS_FILE,
+    label: USE_HOLDOUT ? "held-out (written after the last product change, never used to tune answers)" : "original",
     llm_configured: llmConfigured,
     agent_mode: llmConfigured ? "deterministic planner + optional LLM fallback" : "deterministic (rules, no LLM)",
     summary,
     intents: results,
   };
-  writeFileSync(join(ROOT, "eval-results.json"), JSON.stringify(payload, null, 2) + "\n");
+  writeFileSync(join(ROOT, `${OUT_BASENAME}.json`), JSON.stringify(payload, null, 2) + "\n");
 
   const lines: string[] = [];
-  lines.push("# Twiggy Genie — Evaluation results");
+  lines.push(USE_HOLDOUT ? "# Twiggy Genie — held-out evaluation results" : "# Twiggy Genie — Evaluation results");
   lines.push("");
   lines.push(`Generated: ${payload.generated_at}`);
   lines.push("");
   lines.push(`- **Target:** \`${BASE}\` (${llmConfigured ? "LLM fallback configured" : "deterministic rules mode, no LLM key"})`);
-  lines.push(`- **Intents run end-to-end:** ${n} (every intent in \`data/intents.json\`, fresh user from \`POST /api/eval/token\` each)`);
+  lines.push(`- **Dataset:** \`${INTENTS_FILE}\` — ${USE_HOLDOUT ? "120 held-out sentences written after the last product change and never used to tune answers; every failure is listed below (the raw first run is kept as `eval-holdout-first-run.*`)" : "the 40-intent evaluation set"}`);
+  lines.push(`- **Intents run end-to-end:** ${n} (fresh user from \`POST /api/eval/token\` each)`);
   lines.push(`- **Task success:** ${passed}/${n} (${(summary.task_success_rate * 100).toFixed(1)}%) — every expectation for the intent verified against cart, preview, orders API, tool trace and reply`);
   lines.push(`- **Constraint violations:** ${violations} (allergens, diet, budget caps, orders placed before confirmation, injected text)`);
   lines.push(`- **Average tool calls per intent:** ${summary.avg_tool_calls} (including the follow-up \`yes\` turn where the dataset expects a confirmation)`);
@@ -518,14 +540,15 @@ async function main() {
   lines.push("");
   lines.push("```bash");
   lines.push("npm start                       # terminal 1 (or use the deployed URL)");
-  lines.push("npm run eval                    # terminal 2, against http://localhost:3000");
+  lines.push("npm run eval                    # 40-intent main set against http://localhost:3000");
+  lines.push("npm run eval:holdout            # 120 held-out sentences (reads a running server)");
   lines.push("BASE_URL=https://your-app npm run eval   # against the live deployment");
   lines.push("```");
   lines.push("");
-  writeFileSync(join(ROOT, "eval-results.md"), lines.join("\n"));
+  writeFileSync(join(ROOT, `${OUT_BASENAME}.md`), lines.join("\n"));
 
   console.log("\nSummary:", JSON.stringify(summary, null, 2));
-  console.log("Wrote eval-results.json and eval-results.md");
+  console.log(`Wrote ${OUT_BASENAME}.json and ${OUT_BASENAME}.md`);
   if (passed < n || violations > 0) process.exit(1);
 }
 

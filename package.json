@@ -15,6 +15,7 @@
     "test": "node --test test/guardrails.test.ts test/api.test.ts test/groups.test.ts test/llm.test.ts test/mcp.test.ts",
     "typecheck": "tsc --noEmit",
     "eval": "node --env-file-if-exists=.env eval.ts",
+    "eval:holdout": "node --env-file-if-exists=.env eval.ts --holdout",
     "eval:local": "node --env-file-if-exists=.env eval.ts"
   },
   "dependencies": {
