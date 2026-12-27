@@ -207,8 +207,9 @@
     if (!el) return;
     el.hidden = false;
     document.body.classList.add("modal-open");
-    const focusable = el.querySelector("input:not([type=hidden]), select, button");
-    if (focusable) setTimeout(() => focusable.focus({ preventScroll: true }), 30);
+    const field = el.querySelector("input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])");
+    const focusable = field || el.querySelector("button:not([disabled])");
+    if (focusable) setTimeout(() => focusable.focus({ preventScroll: true }), 60);
   }
 
   function closeModal(el) {
@@ -311,10 +312,10 @@
     $("authTitle").textContent = isLogin
       ? state.groupInvite
         ? "Sign in to join the group order"
-        : "Welcome back to the counter"
+        : "Sign in to Twiggy"
       : state.groupInvite
         ? "Create an account to join the group order"
-        : "Pull up a stool";
+        : "Create your Twiggy account";
     $("authError").hidden = true;
     $("signupError").hidden = true;
     resetAuthFields();
@@ -333,11 +334,11 @@
   const PASSWORD_MESSAGE =
     "Use 8 to 12 characters with at least one uppercase letter, one lowercase letter, one number and one symbol (like ! @ #).";
   const PASSWORD_RULES = [
-    { key: "length", test: (p) => p.length >= 8 && p.length <= 12 },
-    { key: "upper", test: (p) => /[A-Z]/.test(p) },
-    { key: "lower", test: (p) => /[a-z]/.test(p) },
-    { key: "number", test: (p) => /[0-9]/.test(p) },
-    { key: "symbol", test: (p) => /[^A-Za-z0-9\s]/.test(p) },
+    { key: "length", need: "8 to 12 characters", test: (p) => p.length >= 8 && p.length <= 12 },
+    { key: "upper", need: "an uppercase letter (A\u2013Z)", test: (p) => /[A-Z]/.test(p) },
+    { key: "lower", need: "a lowercase letter (a\u2013z)", test: (p) => /[a-z]/.test(p) },
+    { key: "number", need: "a number (0\u20139)", test: (p) => /[0-9]/.test(p) },
+    { key: "symbol", need: "a symbol (like ! @ #)", test: (p) => /[^A-Za-z0-9\s]/.test(p) },
   ];
 
   function passwordProblem(password) {
@@ -366,17 +367,22 @@
     const input = $("signupPassword");
     if (!input) return;
     const value = input.value;
-    let allMet = true;
+    const missing = [];
     for (const rule of PASSWORD_RULES) {
       const met = rule.test(value);
-      if (!met) allMet = false;
+      if (!met) missing.push(rule.need);
       const item = document.querySelector(`#signupPasswordRules [data-pw-rule="${rule.key}"]`);
       if (item) item.classList.toggle("is-met", met);
     }
+    const allMet = missing.length === 0;
     const strength = $("signupPasswordStrength");
     if (strength) {
       strength.classList.toggle("is-ok", value.length > 0 && allMet);
-      strength.textContent = !value ? "" : allMet ? "Strong password." : "Not strong enough yet \u2014 tick all five above.";
+      strength.textContent = !value
+        ? ""
+        : allMet
+          ? "Strong password."
+          : `Still needed: ${missing.join(", ")}.`;
     }
   }
 
@@ -396,9 +402,22 @@
     updateSignupPasswordUI();
   }
 
+  function syncBudgetQuick() {
+    const input = $("pfBudget");
+    if (!input) return;
+    const val = Number(input.value);
+    document.querySelectorAll(".budget-quick .quick-btn").forEach((btn) => {
+      btn.setAttribute("aria-pressed", String(Number(btn.dataset.budget) === val));
+    });
+  }
+
   function fillProfileForm() {
     const u = state.user;
     if (!u) return;
+    const avatar = $("profileAvatar");
+    if (avatar) avatar.textContent = ((u.name || "").trim()[0] || "T").toUpperCase();
+    const email = $("profileEmail");
+    if (email) email.textContent = u.email || "";
     $("pfName").value = u.name || "";
     const citySel = $("pfCity");
     if (!citySel.options.length) {
@@ -419,6 +438,7 @@
       box.checked = allergens.has(box.value);
     });
     $("pfBudget").value = u.budget || 500;
+    syncBudgetQuick();
     $("profileError").hidden = true;
   }
 
@@ -441,8 +461,8 @@
       budget,
     };
     showAuthError("profileError", "");
-    if (!Number.isFinite(budget) || budget <= 0) {
-      showAuthError("profileError", "Budget must be a positive number in rupees.");
+    if (!Number.isFinite(budget) || budget < 50 || budget > 100000) {
+      showAuthError("profileError", "Choose a budget between \u20B950 and \u20B91,00,000 per order.");
       return;
     }
     const btn = event.submitter || $("profileForm").querySelector('button[type="submit"]');
@@ -960,8 +980,10 @@
   function setupVoice() {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const mic = $("btnMic");
+    const note = $("voiceNote");
     if (SR && mic) {
       mic.hidden = false;
+      if (note) note.hidden = true;
       recognition = new SR();
       recognition.lang = "en-IN";
       recognition.interimResults = false;
@@ -997,6 +1019,12 @@
           /* already starting */
         }
       });
+    } else {
+      if (mic) mic.hidden = true;
+      if (note) {
+        note.textContent = "Voice typing isn\u2019t available in this browser \u2014 type your message above instead.";
+        note.hidden = false;
+      }
     }
 
     const speakBtn = $("btnSpeak");
@@ -1425,7 +1453,11 @@
     if (!zone) return;
     const order = state.activeOrder;
     if (!order) {
-      zone.innerHTML = "";
+      zone.innerHTML =
+        '<section class="rail-card" aria-label="Live order tracking">' +
+        '<div class="rail-head"><div><p class="rail-kicker">Live tracking</p><h2 class="rail-title">Nothing on the move</h2></div></div>' +
+        '<p class="rail-empty">Place an order and you&rsquo;ll watch it go from the kitchen to your door here, with a live ETA. <strong>No order is placed without your yes.</strong></p>' +
+        "</section>";
       return;
     }
     const status = order.status;
@@ -1470,7 +1502,11 @@
     if (!zone) return;
     const orders = state.orders || [];
     if (!orders.length) {
-      zone.innerHTML = "";
+      zone.innerHTML =
+        '<section class="rail-card" aria-label="Recent orders">' +
+        '<div class="rail-head"><div><p class="rail-kicker">History</p><h2 class="rail-title">No orders yet</h2></div></div>' +
+        '<p class="rail-empty">Orders you place will appear here with their total and status, so you can track one again later.</p>' +
+        "</section>";
       return;
     }
     const parts = [];
@@ -1758,7 +1794,7 @@
       }
       parts.push("</div>");
     } else {
-      parts.push('<p class="discover-hint">One link, everyone adds their own dishes, the host places one order. Each person is checked in code.</p>');
+      parts.push('<p class="rail-empty">No group orders open yet. Start one and share the link &mdash; everyone adds their own dishes, and each person&rsquo;s diet and allergens are checked in code.</p>');
     }
     parts.push("</section>");
     zone.innerHTML = parts.join("");
@@ -2588,20 +2624,21 @@
     ].join("\n");
   }
 
-  function showMcpMethod(panelId, name) {
+  function showMcpMethod(panelId, name, open = true) {
     const panel = $(panelId);
     if (!panel) return;
     for (const btn of panel.querySelectorAll("[data-mcp-method]")) {
-      const active = btn.dataset.mcpMethod === name;
+      const active = open && btn.dataset.mcpMethod === name;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
+      btn.setAttribute("aria-expanded", active ? "true" : "false");
     }
     for (const wrap of panel.querySelectorAll(".mcp-method")) {
       const tab = wrap.querySelector("[data-mcp-method]");
-      wrap.classList.toggle("is-open", !!tab && tab.dataset.mcpMethod === name);
+      wrap.classList.toggle("is-open", open && !!tab && tab.dataset.mcpMethod === name);
     }
     for (const el of panel.querySelectorAll("[data-mcp-method-panel]")) {
-      el.hidden = el.dataset.mcpMethodPanel !== name;
+      el.hidden = !(open && el.dataset.mcpMethodPanel === name);
     }
   }
 
@@ -2636,8 +2673,10 @@
     const localNote = $("mcpConnectorLocalNote");
     if (localNote) localNote.hidden = canConnector;
     const claudeDefault = canConnector || !isWin ? "connector" : "auto";
-    showMcpMethod("mcpPanelClaude", mcpClaudePicked || claudeDefault);
-    showMcpMethod("mcpPanelCursor", mcpCursorPicked || "deeplink");
+    const claudeOpen = !$("mcpClaudePanelConnector").hidden || !$("mcpClaudePanelAuto").hidden;
+    const cursorOpen = !$("mcpCursorPanelDeeplink").hidden || !$("mcpCursorPanelAuto").hidden;
+    showMcpMethod("mcpPanelClaude", mcpClaudePicked || claudeDefault, claudeOpen);
+    showMcpMethod("mcpPanelCursor", mcpCursorPicked || "deeplink", cursorOpen);
   }
 
   function showMcpTab(name) {
@@ -2731,6 +2770,7 @@
   }
 
   function openMcp() {
+    for (const el of document.querySelectorAll("#mcpModal [data-mcp-method-panel]")) el.hidden = true;
     renderMcpSnippets();
     const testBtn = $("btnTestMcp");
     if (testBtn) testBtn.disabled = !state.mcpToken;
@@ -2963,8 +3003,10 @@
     document.querySelectorAll(".budget-quick .quick-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         $("pfBudget").value = btn.dataset.budget || "";
+        syncBudgetQuick();
       });
     });
+    $("pfBudget").addEventListener("input", syncBudgetQuick);
     $("btnLogout").addEventListener("click", logout);
 
     // Cart quick budget buttons in profile may be re-rendered? They are static in HTML.
@@ -3104,7 +3146,8 @@
         if (!panel) return;
         if (panel.id === "mcpPanelClaude") mcpClaudePicked = btn.dataset.mcpMethod;
         if (panel.id === "mcpPanelCursor") mcpCursorPicked = btn.dataset.mcpMethod;
-        showMcpMethod(panel.id, btn.dataset.mcpMethod);
+        const target = panel.querySelector(`[data-mcp-method-panel="${btn.dataset.mcpMethod}"]`);
+        showMcpMethod(panel.id, btn.dataset.mcpMethod, !!target && target.hidden);
       });
     }
     for (const btn of document.querySelectorAll("[data-mcp-tab]")) {

@@ -248,6 +248,7 @@
           </button>
         </form>
         <p class="composer-hint">Genie previews every order and waits for your “yes”. Guardrails are checked in code, not by the model.</p>
+        <p class="voice-note" id="voiceNote" hidden></p>
       </div>
     </section>
 
@@ -282,7 +283,7 @@
     <button class="modal-x" type="button" data-close="authModal" aria-label="Close">
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
     </button>
-    <h2 class="modal-title" id="authTitle">Welcome to the counter</h2>
+    <h2 class="modal-title" id="authTitle">Sign in to Twiggy</h2>
     <div class="seg" role="tablist" aria-label="Sign in or sign up">
       <button class="seg-btn is-active" id="segLogin" type="button" role="tab" aria-selected="true">Sign in</button>
       <button class="seg-btn" id="segSignup" type="button" role="tab" aria-selected="false">Create account</button>
@@ -320,7 +321,7 @@
       <div class="field">
         <label for="signupPassword">Password</label>
         <div class="password-wrap">
-          <input id="signupPassword" type="password" required maxlength="12" autocomplete="new-password" placeholder="Create a strong password" aria-describedby="signupPasswordRules signupPasswordStrength">
+          <input id="signupPassword" type="password" required maxlength="12" autocomplete="new-password" placeholder="8–12 characters with A–Z, a–z, 0–9 and a symbol" aria-describedby="signupPasswordRules signupPasswordStrength">
           <button class="pw-toggle" id="toggleSignupPassword" type="button" aria-label="Show password" aria-pressed="false" title="Show password">
             <svg class="pw-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
             <svg class="pw-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3.5l17 17M10.6 6.1A10.6 10.6 0 0 1 12 6c6 0 9.5 6 9.5 6a18 18 0 0 1-3.2 3.9M6.3 7.9A17 17 0 0 0 2.5 12s3.5 6 9.5 6c1.5 0 2.8-.3 4-.9M9.9 9.9a3 3 0 0 0 4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -343,17 +344,26 @@
 </div>
 
 <!-- ===================================================================== -->
-<!-- Profile modal                                                           -->
+<!-- Profile drawer (right-side slide-over, blurred backdrop)                  -->
 <!-- ===================================================================== -->
-<div class="modal" id="profileModal" hidden>
+<div class="modal modal-drawer" id="profileModal" hidden>
   <div class="modal-backdrop" data-close="profileModal"></div>
-  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
-    <button class="modal-x" type="button" data-close="profileModal" aria-label="Close">
-      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
-    </button>
-    <h2 class="modal-title" id="profileTitle">Your kitchen profile</h2>
-    <p class="modal-sub">Genie checks every dish against this in code — on the web, over chat and through MCP.</p>
-    <form id="profileForm" class="form" novalidate>
+  <div class="modal-panel drawer-panel" role="dialog" aria-modal="true" aria-labelledby="profileTitle">
+    <header class="drawer-head">
+      <div class="drawer-id">
+        <span class="avatar drawer-avatar" id="profileAvatar" aria-hidden="true">T</span>
+        <div class="drawer-id-copy">
+          <p class="rail-kicker">Your Twiggy profile</p>
+          <h2 class="modal-title" id="profileTitle">Your kitchen profile</h2>
+          <p class="drawer-email" id="profileEmail"></p>
+        </div>
+      </div>
+      <button class="modal-x drawer-x" type="button" data-close="profileModal" aria-label="Close profile">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+    <p class="modal-sub drawer-sub">Genie checks every dish against this in code &mdash; on the web, over chat and through MCP.</p>
+    <form id="profileForm" class="form drawer-form" novalidate>
       <div class="field-row">
         <label class="field">
           <span>Name</span>
@@ -395,19 +405,20 @@
       <div class="field">
         <label for="pfBudget">Budget per order (₹)</label>
         <div class="budget-row">
-          <input id="pfBudget" type="number" min="50" max="100000" step="10" inputmode="numeric">
+          <input id="pfBudget" type="number" min="50" max="100000" step="10" inputmode="numeric" aria-describedby="pfBudgetHint">
           <div class="budget-quick" role="group" aria-label="Quick budget choices">
-            <button type="button" class="quick-btn" data-budget="300">₹300</button>
-            <button type="button" class="quick-btn" data-budget="500">₹500</button>
-            <button type="button" class="quick-btn" data-budget="800">₹800</button>
-            <button type="button" class="quick-btn" data-budget="1500">₹1,500</button>
-            <button type="button" class="quick-btn" data-budget="2500">₹2,500</button>
+            <button type="button" class="quick-btn" data-budget="300" aria-pressed="false">₹300</button>
+            <button type="button" class="quick-btn" data-budget="500" aria-pressed="false">₹500</button>
+            <button type="button" class="quick-btn" data-budget="800" aria-pressed="false">₹800</button>
+            <button type="button" class="quick-btn" data-budget="1500" aria-pressed="false">₹1,500</button>
+            <button type="button" class="quick-btn" data-budget="2500" aria-pressed="false">₹2,500</button>
           </div>
         </div>
+        <p class="field-hint" id="pfBudgetHint">Choose ₹50 to ₹1,00,000 per order &mdash; or tap a quick amount.</p>
       </div>
 
       <p class="form-error" id="profileError" role="alert" hidden></p>
-      <div class="modal-actions">
+      <div class="modal-actions drawer-actions">
         <button class="btn btn-marigold" type="submit">Save changes</button>
         <button class="btn btn-quiet" type="button" data-close="profileModal">Cancel</button>
         <button class="btn btn-quiet btn-logout" id="btnLogout" type="button">Sign out</button>
@@ -426,13 +437,13 @@
       <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
     </button>
     <h2 class="modal-title" id="mcpTitle">Connect Twiggy to your AI app</h2>
-    <p class="modal-sub">Optional. Lets <strong>Claude</strong> (phone, web or computer), <strong>Cursor</strong> (computer) or another MCP app search, fill your cart, preview, place and track Twiggy orders &mdash; with every food rule still checked by Twiggy. <strong>You never need this to order on this website.</strong></p>
-    <p class="mcp-phone-note"><strong>On a phone?</strong> Ordering here needs no setup at all. To use Twiggy inside <strong>Claude</strong> on your phone, pick <strong>Claude &rarr; Claude app or website</strong> below &mdash; no PowerShell, no files. Cursor is computer-only.</p>
+    <p class="modal-sub">Optional. Connect <strong>Claude</strong>, <strong>Cursor</strong> or another MCP app so it can search, fill your cart, preview, place and track Twiggy orders &mdash; every food rule is still checked by Twiggy. <strong>You never need this to order on this website.</strong></p>
+    <p class="mcp-phone-note"><strong>On a phone?</strong> Ordering here needs no setup. To use Twiggy inside <strong>Claude</strong>, pick <strong>Claude &rarr; Claude app or website</strong> below. Cursor is computer-only.</p>
 
     <ol class="mcp-steps">
       <li>
         <h3>Create your key</h3>
-        <p>Your key lets your AI app talk to Twiggy for you. It uses the city, address, diet, allergens and budget saved on your Twiggy profile right now &mdash; treat it like a password.</p>
+        <p>Your key lets your AI app talk to Twiggy for you, using your saved city, address, diet, allergens and budget. Treat it like a password.</p>
         <button class="btn btn-marigold btn-small" id="btnCreateMcpToken" type="button">Create my key</button>
         <div class="token-box" id="mcpTokenBox" hidden>
           <code id="mcpToken"></code>
@@ -441,7 +452,7 @@
       </li>
       <li>
         <h3>Test it right here <span class="mcp-tag">optional</span></h3>
-        <p>No other app needed. We&rsquo;ll ask Twiggy&rsquo;s server to list its tools using your key. Create your key first, then press the button.</p>
+        <p>No AI app needed &mdash; press the button and Twiggy will list its tools for your key.</p>
         <button class="btn btn-quiet btn-small" id="btnTestMcp" type="button" disabled>Test connection</button>
         <div class="mcp-test-status" id="mcpTestStatus" role="status" aria-live="polite" hidden></div>
       </li>
@@ -452,22 +463,23 @@
           <button class="seg-btn" id="mcpTabCursor" type="button" role="tab" aria-selected="false" aria-controls="mcpPanelCursor" data-mcp-tab="cursor"><span class="mcp-app-name">Cursor</span><span class="mcp-app-where">Computer only</span></button>
           <button class="seg-btn" id="mcpTabOther" type="button" role="tab" aria-selected="false" aria-controls="mcpPanelOther" data-mcp-tab="other"><span class="mcp-app-name">Other app</span><span class="mcp-app-where">Any MCP app</span></button>
         </div>
+        <p class="mcp-pick-hint">Pick your app, then pick one option &mdash; its steps open right below it.</p>
 
         <div class="mcp-panel" id="mcpPanelClaude" role="tabpanel" aria-labelledby="mcpTabClaude" data-mcp-panel="claude">
           <div class="mcp-where">
-            <strong>Works on:</strong> <strong>Claude</strong> on your phone, in your web browser and in the <strong>Claude Desktop</strong> app. Pick the first option for all of them. The second option is only for the Claude Desktop app on a Windows computer.
+            <strong>Works on:</strong> <strong>Claude</strong> on phone, web and desktop. Pick the first option for all three; the second is only for Claude Desktop on Windows.
           </div>
 
           <div class="mcp-methods" role="tablist" aria-label="How to add Twiggy to Claude" aria-orientation="vertical">
-            <div class="mcp-method is-open" data-mcp-option="connector">
-              <button class="mcp-method-tab is-active" id="mcpClaudeMethodConnector" type="button" role="tab" aria-selected="true" aria-controls="mcpClaudePanelConnector" data-mcp-method="connector">
+            <div class="mcp-method" data-mcp-option="connector">
+              <button class="mcp-method-tab" id="mcpClaudeMethodConnector" type="button" role="tab" aria-selected="false" aria-controls="mcpClaudePanelConnector" data-mcp-method="connector">
                 <span class="mcp-method-dot" aria-hidden="true"></span>
                 <span class="mcp-method-copy">
                   <span class="mcp-method-title">Claude app or website <span class="mcp-pill">Easiest &middot; works on phone</span></span>
                   <span class="mcp-method-hint">No PowerShell, no files. Uses Claude&rsquo;s own custom connector.</span>
                 </span>
               </button>
-              <div class="mcp-method-panel" id="mcpClaudePanelConnector" role="tabpanel" aria-labelledby="mcpClaudeMethodConnector" data-mcp-method-panel="connector">
+              <div class="mcp-method-panel" id="mcpClaudePanelConnector" role="tabpanel" aria-labelledby="mcpClaudeMethodConnector" data-mcp-method-panel="connector" hidden>
                 <div class="mcp-connector-local" id="mcpConnectorLocalNote" hidden>
                   <strong>You&rsquo;re viewing Twiggy on this computer, not on the live site.</strong> Claude&rsquo;s connector connects from Anthropic&rsquo;s computers, so it can&rsquo;t reach <code>localhost</code>. Open <a href="https://twiggy-genie-vmls.onrender.com" target="_blank" rel="noopener">twiggy-genie-vmls.onrender.com</a>, sign in, create your key there and follow these steps. <span class="os-win-only">To use the Claude Desktop app on this computer instead, pick <strong>Claude Desktop on Windows</strong> below.</span>
                 </div>
@@ -489,9 +501,9 @@
                     </div>
                   </li>
                   <li><strong>Sign in with your key.</strong> Choose <strong>Sign-in method &rarr; API key</strong>, paste your Twiggy key, set <strong>Send as</strong> to <strong>Authorization: Bearer</strong>, then click <strong>Add</strong>.</li>
-                  <li><strong>Turn it on in a chat.</strong> Open a Claude conversation, click <strong>+ &rarr; Connectors</strong> and switch on <strong>Twiggy Genie</strong>. Then use the starter prompt below.</li>
+                  <li><strong>Turn it on in a chat.</strong> Open a Claude conversation, click <strong>+ &rarr; Connectors</strong> and switch on <strong>Twiggy Genie</strong>.</li>
                 </ol>
-                <p class="mcp-note">No PowerShell and no files &mdash; works on Claude&rsquo;s phone, web and computer apps. Claude Free accounts can add one custom connector; on Team or Enterprise plans a workspace owner adds it. Claude stores your key encrypted.</p>
+                <p class="mcp-note">No PowerShell and no files. Works in Claude on phone, web and computer.</p>
               </div>
             </div>
 
@@ -527,11 +539,11 @@
                     <ol class="mcp-substeps">
                       <li>Look at the bottom-right corner of your screen, next to the clock. If there is a small Claude icon there, right-click it and click <strong>Quit</strong>. (If you don&rsquo;t see the icon, click the small <strong>^</strong> arrow first.)</li>
                       <li>Open Claude again from the <strong>Start</strong> menu.</li>
-                      <li>Wait about 20 seconds. Twiggy is ready &mdash; try the starter prompt further down this page.</li>
+                      <li>Wait about 20 seconds. Twiggy is ready &mdash; ask it for a dish!</li>
                     </ol>
                   </li>
                 </ol>
-                <p class="mcp-note">No files to open or edit. The line above adds Twiggy to Claude for you, keeps anything else you already have in Claude, and saves a backup so you can undo it.</p>
+                <p class="mcp-note">Keeps anything else you already have in Claude and saves a backup so you can undo it.</p>
               </div>
             </div>
           </div>
@@ -539,21 +551,21 @@
 
         <div class="mcp-panel" id="mcpPanelCursor" role="tabpanel" aria-labelledby="mcpTabCursor" data-mcp-panel="cursor" hidden>
           <div class="mcp-where">
-            <strong>Works on:</strong> the <strong>Cursor</strong> app on a computer (its chat / agent panel). Cursor isn&rsquo;t available on phones &mdash; on a phone, order on this website or use <strong>Claude</strong> above. Pick the first option for any computer; the second option is only for the Cursor app on a Windows computer.
+            <strong>Works on:</strong> the <strong>Cursor</strong> app on a computer &mdash; not on phones. Pick the first option for any computer; the second is only for Cursor on Windows.
             <span class="mcp-local-note">Keep Twiggy running while you use Cursor &mdash; leave the <code>npm start</code> terminal open.</span>
             <span class="mcp-remote-note" hidden>It talks to the live Twiggy server, which can take about 30 seconds to wake up the first time.</span>
           </div>
 
           <div class="mcp-methods" role="tablist" aria-label="How to add Twiggy to Cursor" aria-orientation="vertical">
-            <div class="mcp-method is-open" data-mcp-option="deeplink">
-              <button class="mcp-method-tab is-active" id="mcpCursorMethodDeeplink" type="button" role="tab" aria-selected="true" aria-controls="mcpCursorPanelDeeplink" data-mcp-method="deeplink">
+            <div class="mcp-method" data-mcp-option="deeplink">
+              <button class="mcp-method-tab" id="mcpCursorMethodDeeplink" type="button" role="tab" aria-selected="false" aria-controls="mcpCursorPanelDeeplink" data-mcp-method="deeplink">
                 <span class="mcp-method-dot" aria-hidden="true"></span>
                 <span class="mcp-method-copy">
                   <span class="mcp-method-title">One-click install <span class="mcp-pill">Easiest &middot; computer only</span></span>
                   <span class="mcp-method-hint">Opens Cursor with Twiggy already filled in.</span>
                 </span>
               </button>
-              <div class="mcp-method-panel" id="mcpCursorPanelDeeplink" role="tabpanel" aria-labelledby="mcpCursorMethodDeeplink" data-mcp-method-panel="deeplink">
+              <div class="mcp-method-panel" id="mcpCursorPanelDeeplink" role="tabpanel" aria-labelledby="mcpCursorMethodDeeplink" data-mcp-method-panel="deeplink" hidden>
                 <ol class="mcp-howto">
                   <li>
                     <strong>On the computer where Cursor is installed, click this button.</strong> Your key is already inside the link (treat the link like a password):
@@ -597,7 +609,7 @@
                   <li><strong>Paste it and press Enter.</strong> Press <kbd>Ctrl</kbd>+<kbd>V</kbd>, then <kbd>Enter</kbd>. Wait until you see the word <strong>Done</strong>.</li>
                   <li><strong>Switch it on in Cursor.</strong> Open <strong>Settings &rarr; MCP</strong> and turn the <strong>twiggy-genie</strong> switch on (it turns green).</li>
                 </ol>
-                <p class="mcp-note">No files to open or edit. The line above adds Twiggy to Cursor for you, keeps anything else you already have in Cursor, and saves a backup so you can undo it.</p>
+                <p class="mcp-note">Keeps anything else you already have in Cursor and saves a backup so you can undo it.</p>
               </div>
             </div>
           </div>
@@ -648,26 +660,28 @@
       </li>
     </ol>
 
-    <div class="mcp-use">
-      <h3>Once it&rsquo;s connected, just talk normally</h3>
-      <p>No tool names to remember &mdash; your AI app picks the right Twiggy tool. For example:</p>
-      <ul class="mcp-examples">
-        <li>&ldquo;Find a veg dinner under &#8377;300 open now in Mumbai.&rdquo;</li>
-        <li>&ldquo;Add the paneer roll from Spice Route to my cart.&rdquo;</li>
-        <li>&ldquo;What&rsquo;s in my cart? Remove the coke.&rdquo;</li>
-        <li>&ldquo;Preview my order, then place it.&rdquo;</li>
-        <li>&ldquo;Where is my order?&rdquo;</li>
-        <li>&ldquo;Cancel my order if it hasn&rsquo;t started.&rdquo;</li>
-      </ul>
-      <div class="mcp-prompt">
-        <div class="mcp-prompt-text">
-          <span class="mcp-prompt-label">First try &mdash; copy this starter prompt into your AI app:</span>
-          <code id="mcpPrompt">Use twiggy-genie to find a veg dish under &#8377;300 in Mumbai and show me an order preview &mdash; don't place it.</code>
+    <details class="mcp-use">
+      <summary>Once it&rsquo;s connected, just talk normally</summary>
+      <div class="mcp-use-body">
+        <p>No tool names to remember &mdash; your AI app picks the right Twiggy tool. For example:</p>
+        <ul class="mcp-examples">
+          <li>&ldquo;Find a veg dinner under &#8377;300 open now in Mumbai.&rdquo;</li>
+          <li>&ldquo;Add the paneer roll from Spice Route to my cart.&rdquo;</li>
+          <li>&ldquo;What&rsquo;s in my cart? Remove the coke.&rdquo;</li>
+          <li>&ldquo;Preview my order, then place it.&rdquo;</li>
+          <li>&ldquo;Where is my order?&rdquo;</li>
+          <li>&ldquo;Cancel my order if it hasn&rsquo;t started.&rdquo;</li>
+        </ul>
+        <div class="mcp-prompt">
+          <div class="mcp-prompt-text">
+            <span class="mcp-prompt-label">First try &mdash; copy this starter prompt into your AI app:</span>
+            <code id="mcpPrompt">Use twiggy-genie to find a veg dish under &#8377;300 in Mumbai and show me an order preview &mdash; don't place it.</code>
+          </div>
+          <button class="btn btn-quiet btn-small" id="btnCopyPrompt" type="button">Copy</button>
         </div>
-        <button class="btn btn-quiet btn-small" id="btnCopyPrompt" type="button">Copy</button>
+        <p class="mcp-note">The first time, your AI app asks permission to use twiggy-genie &mdash; click <strong>Allow</strong>.</p>
       </div>
-      <p class="mcp-note">The first time, your AI app asks permission to use twiggy-genie &mdash; click <strong>Allow</strong>.</p>
-    </div>
+    </details>
 
     <details class="mcp-good">
       <summary>Good to know: settings, safety &amp; troubleshooting</summary>
