@@ -1,0 +1,396 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "Twiggy Genie — one guardrailed core behind three faces",
+    "locale": "en",
+    "output": ".archify/architecture-twiggy-genie-20261227-134500/twiggy-genie.html",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/Aakanksha-m12/twiggy-genie",
+      "revision": "02ab6688874f32efb353dfbe1d5573bb987c4f1b",
+      "provider": "github"
+    }
+  },
+  "layout": { "mode": "auto" },
+  "components": [
+    {
+      "id": "web_app",
+      "type": "frontend",
+      "label": "Web app",
+      "sublabel": "Chat, cart rail, live tracker",
+      "sources": [
+        { "path": "public/index.html", "line": 743, "end_line": 745, "label": "Scripts load before app.js" },
+        { "path": "public/app.js", "line": 845, "end_line": 856, "label": "Chat streams over /api/chat/stream" },
+        { "path": "public/app.js", "line": 1099, "end_line": 1122, "label": "Place order posts confirmation id" }
+      ]
+    },
+    {
+      "id": "mcp_client",
+      "type": "external",
+      "label": "MCP client",
+      "sublabel": "Claude Desktop, Cursor, Inspector"
+    },
+    {
+      "id": "eval_harness",
+      "type": "external",
+      "label": "Eval harness",
+      "sublabel": "eval.ts: REST-driven checks",
+      "sources": [
+        { "path": "eval.ts", "line": 61, "end_line": 63, "label": "Selects 40-intent or holdout set" },
+        { "path": "eval.ts", "line": 99, "end_line": 112, "label": "Bearer-token HTTP helper" },
+        { "path": "eval.ts", "line": 126, "end_line": 128, "label": "Drives POST /api/chat" }
+      ]
+    },
+    {
+      "id": "express",
+      "type": "backend",
+      "label": "Express API",
+      "sublabel": "Auth, REST, SSE, static UI",
+      "sources": [
+        { "path": "src/app.ts", "line": 62, "end_line": 76, "label": "Bearer auth middleware" },
+        { "path": "src/app.ts", "line": 748, "end_line": 754, "label": "Mounts /mcp behind requireMcpAuth" },
+        { "path": "src/app.ts", "line": 768, "end_line": 769, "label": "Serves public/ static UI" }
+      ]
+    },
+    {
+      "id": "mcp_endpoint",
+      "type": "backend",
+      "label": "MCP endpoint",
+      "sublabel": "Stateless Streamable HTTP /mcp",
+      "sources": [
+        { "path": "src/mcp-http.ts", "line": 92, "end_line": 104, "label": "POST-only stateless handler" },
+        { "path": "src/mcp-http.ts", "line": 127, "end_line": 147, "label": "Registers all 8 tools per request" },
+        { "path": "src/mcp-http.ts", "line": 165, "end_line": 168, "label": "No session id; JSON responses" }
+      ]
+    },
+    {
+      "id": "tool_registry",
+      "type": "backend",
+      "label": "Tool registry",
+      "sublabel": "8 Zod tools; 7 offered to chat",
+      "sources": [
+        { "path": "src/tools.ts", "line": 171, "end_line": 173, "label": "TOOLS list starts here (8 tools)" },
+        { "path": "src/tools.ts", "line": 294, "end_line": 295, "label": "Agent tools exclude place_order" },
+        { "path": "src/tools.ts", "line": 308, "end_line": 313, "label": "executeTool: validate, then core" }
+      ]
+    },
+    {
+      "id": "chat_agent",
+      "type": "backend",
+      "label": "Genie chat agent",
+      "sublabel": "Rules planner + pending previews",
+      "sources": [
+        { "path": "src/agent.ts", "line": 205, "end_line": 230, "label": "Only chat path calling place_order" },
+        { "path": "src/agent.ts", "line": 617, "end_line": 646, "label": "handleChat entry point" },
+        { "path": "src/planner.ts", "line": 225, "label": "parseRequest: deterministic parser" }
+      ]
+    },
+    {
+      "id": "llm_adapter",
+      "type": "backend",
+      "label": "LLM adapter",
+      "sublabel": "Optional; complex requests only",
+      "sources": [
+        { "path": "src/llm.ts", "line": 19, "end_line": 33, "label": "LLM_API_KEY + LLM_MODEL gate" },
+        { "path": "src/llm.ts", "line": 192, "end_line": 197, "label": "Allow-list from 7 offered tools" },
+        { "path": "src/llm.ts", "line": 282, "end_line": 296, "label": "Offered tools run, others blocked" }
+      ]
+    },
+    {
+      "id": "weather",
+      "type": "backend",
+      "label": "Weather suggestions",
+      "sublabel": "Open-Meteo; cached, fail-open",
+      "sources": [
+        { "path": "src/weather.ts", "line": 202, "end_line": 230, "label": "Open-Meteo fetch with timeout" },
+        { "path": "src/weather.ts", "line": 266, "end_line": 308, "label": "Per-city cache; null on any failure" }
+      ]
+    },
+    {
+      "id": "core",
+      "type": "backend",
+      "label": "Guardrailed core",
+      "sublabel": "Allergens, diet, budget, confirm",
+      "sources": [
+        { "path": "src/core.ts", "line": 360, "end_line": 386, "label": "violation(): fail-closed allergens + diet" },
+        { "path": "src/core.ts", "line": 725, "end_line": 746, "label": "Re-checks cart at preview and place" },
+        { "path": "src/core.ts", "line": 838, "end_line": 860, "label": "Single-use id, cart hash, ₹2,000 gate" }
+      ]
+    },
+    {
+      "id": "catalog",
+      "type": "database",
+      "label": "Catalogue JSON",
+      "sublabel": "120 restaurants · 3,000 dishes",
+      "sources": [
+        { "path": "src/catalog.ts", "line": 53, "end_line": 61, "label": "Loads data/*.json once at boot" },
+        { "path": "src/catalog.ts", "line": 315, "end_line": 338, "label": "Fail-closed allergen metadata check" }
+      ]
+    },
+    {
+      "id": "sqlite",
+      "type": "database",
+      "label": "SQLite database",
+      "sublabel": "Users, carts, previews, orders, groups",
+      "sources": [
+        { "path": "src/db.ts", "line": 15, "end_line": 25, "label": "node:sqlite connection (DB_PATH)" },
+        { "path": "src/db.ts", "line": 34, "end_line": 125, "label": "Schema: users, carts, previews, orders, groups" }
+      ]
+    },
+    {
+      "id": "llm_provider",
+      "type": "external",
+      "label": "LLM provider",
+      "sublabel": "OpenAI-compatible API (opt-in)"
+    },
+    {
+      "id": "open_meteo",
+      "type": "external",
+      "label": "Open-Meteo API",
+      "sublabel": "Current weather (optional)"
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Twiggy Genie server (one Node 22 process)",
+      "wraps": ["express", "mcp_endpoint", "tool_registry", "chat_agent", "llm_adapter", "weather", "core"]
+    }
+  ],
+  "connections": [
+    {
+      "id": "web_to_api",
+      "from": "web_app",
+      "to": "express",
+      "label": "REST + SSE calls",
+      "variant": "emphasis",
+      "detail": "The browser sends bearer-token REST and SSE calls: chat streams from /api/chat/stream, the cart rail places orders with POST /api/orders using the preview's confirmation id, and tracking streams order events.",
+      "citations": [
+        { "path": "public/app.js", "line": 848, "end_line": 855 },
+        { "path": "public/app.js", "line": 1119, "end_line": 1122 },
+        { "path": "public/app.js", "line": 1313, "end_line": 1316 }
+      ]
+    },
+    {
+      "id": "mcp_client_to_api",
+      "from": "mcp_client",
+      "to": "express",
+      "label": "POST /mcp with Bearer token",
+      "detail": "MCP clients call the streamable HTTP endpoint /mcp with an Authorization bearer token; requireMcpAuth resolves it to a user or returns 401 with a JSON-RPC error before the MCP endpoint runs.",
+      "citations": [
+        { "path": "src/app.ts", "line": 748, "end_line": 754 },
+        { "path": "src/app.ts", "line": 79, "end_line": 93 }
+      ]
+    },
+    {
+      "id": "eval_to_api",
+      "from": "eval_harness",
+      "to": "express",
+      "label": "REST eval calls",
+      "detail": "The harness creates a fresh user with POST /api/eval/token, sends each sentence to POST /api/chat, and reads cart, preview and orders back over REST to check every expectation.",
+      "citations": [
+        { "path": "eval.ts", "line": 99, "end_line": 112 },
+        { "path": "eval.ts", "line": 126, "end_line": 129 },
+        { "path": "src/app.ts", "line": 297, "end_line": 305 }
+      ]
+    },
+    {
+      "id": "api_to_mcp",
+      "from": "express",
+      "to": "mcp_endpoint",
+      "label": "handleMcpRequest",
+      "detail": "After bearer auth, the /mcp route hands the authenticated user's request to handleMcpRequest; only POST is accepted and each request gets a fresh server with no session id.",
+      "citations": [
+        { "path": "src/app.ts", "line": 748, "end_line": 754 },
+        { "path": "src/mcp-http.ts", "line": 92, "end_line": 104 },
+        { "path": "src/mcp-http.ts", "line": 127, "end_line": 129 }
+      ]
+    },
+    {
+      "id": "mcp_to_tools",
+      "from": "mcp_endpoint",
+      "to": "tool_registry",
+      "label": "Tool calls + isError",
+      "detail": "The server registers all 8 tools; a handler result returns as text plus structuredContent, guardrail refusals return isError results, and invalid tool arguments are rejected as JSON-RPC -32602 before any handler runs.",
+      "citations": [
+        { "path": "src/mcp-http.ts", "line": 112, "end_line": 124 },
+        { "path": "src/mcp-http.ts", "line": 129, "end_line": 160 }
+      ]
+    },
+    {
+      "id": "api_to_agent",
+      "from": "express",
+      "to": "chat_agent",
+      "label": "handleChat (/api/chat)",
+      "variant": "emphasis",
+      "detail": "POST /api/chat returns one JSON result from handleChat; POST /api/chat/stream relays status, tool, token and done events over SSE while the same agent works.",
+      "citations": [
+        { "path": "src/app.ts", "line": 327, "end_line": 336 },
+        { "path": "src/app.ts", "line": 338, "end_line": 353 }
+      ]
+    },
+    {
+      "id": "api_to_core",
+      "from": "express",
+      "to": "core",
+      "label": "REST cart, order, group calls",
+      "detail": "REST handlers for cart edits, previews, order placement, tracking, groups, usual order and city browse call core directly; the web app's Place order button posts the preview's confirmation id here.",
+      "citations": [
+        { "path": "src/app.ts", "line": 481, "end_line": 497 },
+        { "path": "src/app.ts", "line": 442, "end_line": 455 },
+        { "path": "src/app.ts", "line": 705, "end_line": 740 }
+      ]
+    },
+    {
+      "id": "agent_to_tools",
+      "from": "chat_agent",
+      "to": "tool_registry",
+      "label": "t.run → executeTool",
+      "variant": "emphasis",
+      "detail": "The agent calls tools through turn.run, which uses callToolSafe and executeTool; the pending-preview path is the only chat code that calls place_order, and only after an explicit yes (yes, confirm above ₹2,000).",
+      "citations": [
+        { "path": "src/agent.ts", "line": 224, "end_line": 231 },
+        { "path": "src/agent-shared.ts", "line": 270, "end_line": 273 },
+        { "path": "src/tools.ts", "line": 316, "end_line": 322 }
+      ]
+    },
+    {
+      "id": "agent_to_llm",
+      "from": "chat_agent",
+      "to": "llm_adapter",
+      "label": "Complex requests only",
+      "variant": "dashed",
+      "detail": "When parseRequest marks a request complex and llmConfig() is non-null, the agent calls handleLLMTurn; an error sets mode llm-fallback, and the code still creates any preview and confirmation question itself.",
+      "citations": [
+        { "path": "src/agent-order.ts", "line": 383, "end_line": 399 },
+        { "path": "src/agent-order.ts", "line": 609, "end_line": 632 }
+      ]
+    },
+    {
+      "id": "llm_to_provider",
+      "from": "llm_adapter",
+      "to": "llm_provider",
+      "label": "Chat Completions (stream)",
+      "variant": "dashed",
+      "detail": "The adapter POSTs the conversation, the 7 offered tool schemas and the model to LLM_URL (default Groq's OpenAI-compatible endpoint) with LLM_API_KEY, streaming tokens and usage back.",
+      "citations": [
+        { "path": "src/llm.ts", "line": 19, "end_line": 33 },
+        { "path": "src/llm.ts", "line": 201, "end_line": 217 }
+      ]
+    },
+    {
+      "id": "llm_to_tools",
+      "from": "llm_adapter",
+      "to": "tool_registry",
+      "label": "Allow-listed tool calls",
+      "variant": "dashed",
+      "detail": "Tool schemas offered to the model come from AGENT_TOOLS, so place_order is never offered; any tool call outside that allow-list is blocked and only offered tools reach runTool.",
+      "citations": [
+        { "path": "src/llm.ts", "line": 192, "end_line": 197 },
+        { "path": "src/llm.ts", "line": 282, "end_line": 296 },
+        { "path": "src/tools.ts", "line": 335, "end_line": 343 }
+      ]
+    },
+    {
+      "id": "api_to_weather",
+      "from": "express",
+      "to": "weather",
+      "label": "Suggestions weather",
+      "variant": "dashed",
+      "detail": "GET /api/suggestions resolves the user's city weather through weatherForUser and adds weather-based dish ideas only when it returns a value.",
+      "citations": [
+        { "path": "src/app.ts", "line": 585, "end_line": 607 },
+        { "path": "src/weather.ts", "line": 314, "end_line": 321 }
+      ]
+    },
+    {
+      "id": "agent_to_weather",
+      "from": "chat_agent",
+      "to": "weather",
+      "label": "Greeting weather",
+      "variant": "dashed",
+      "detail": "A plain greeting calls weatherForUser and passes the result (possibly null) to greetingReply, so a missing weather value never blocks the reply.",
+      "citations": [
+        { "path": "src/agent.ts", "line": 529, "end_line": 533 }
+      ]
+    },
+    {
+      "id": "weather_to_openmeteo",
+      "from": "weather",
+      "to": "open_meteo",
+      "label": "Open-Meteo fetch (cached)",
+      "variant": "dashed",
+      "detail": "fetchWeather calls the configured Open-Meteo forecast URL with a timeout; weatherForPlace caches per city and returns null on any failure, so weather never blocks ordering or chat.",
+      "citations": [
+        { "path": "src/weather.ts", "line": 202, "end_line": 230 },
+        { "path": "src/weather.ts", "line": 266, "end_line": 308 }
+      ]
+    },
+    {
+      "id": "tools_to_core",
+      "from": "tool_registry",
+      "to": "core",
+      "label": "Core functions",
+      "variant": "emphasis",
+      "detail": "Each tool handler delegates to the same exported core function REST uses (for example searchRestaurants, previewOrder and placeOrder), so the guardrails cannot differ between faces.",
+      "citations": [
+        { "path": "src/tools.ts", "line": 191 },
+        { "path": "src/tools.ts", "line": 251 },
+        { "path": "src/tools.ts", "line": 263 }
+      ]
+    },
+    {
+      "id": "core_to_catalog",
+      "from": "core",
+      "to": "catalog",
+      "label": "Dish, price & allergen reads",
+      "detail": "The core reads restaurants, dishes, prices, ETAs and allergen metadata from the catalogue loaded once at boot; unknown, missing, malformed or name-contradicting allergen data blocks the dish for everyone.",
+      "citations": [
+        { "path": "src/catalog.ts", "line": 53, "end_line": 61 },
+        { "path": "src/core.ts", "line": 360, "end_line": 367 }
+      ]
+    },
+    {
+      "id": "core_to_db",
+      "from": "core",
+      "to": "sqlite",
+      "label": "Carts, previews, orders",
+      "variant": "emphasis",
+      "detail": "Preview creates a single-use confirmation row bound to the user and cart hash; placement re-checks everything, marks previews used, inserts the order and clears the cart inside one BEGIN IMMEDIATE transaction.",
+      "citations": [
+        { "path": "src/core.ts", "line": 775, "end_line": 783 },
+        { "path": "src/core.ts", "line": 873, "end_line": 888 }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "One rulebook, three faces",
+      "items": [
+        "MCP tools, REST handlers and the chat agent all call the same core functions.",
+        "Guardrails run in code: unknown, missing or inconsistent allergen data blocks a dish for every user.",
+        "The cart is re-checked at preview and place for diet, allergens, one restaurant, open status and budget."
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Confirmation stays in code",
+      "items": [
+        "The model is offered 7 tools; place_order is never one of them and is blocked if the model calls it anyway.",
+        "Chat places an order only from the pending-preview path after the user explicitly says yes.",
+        "Above ₹2,000 needs a second “yes, confirm”; confirmation ids are single-use, cart-bound and expire after 5 minutes."
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Optional edges and simulated time",
+      "items": [
+        "LLM planning runs only when LLM_API_KEY and LLM_MODEL are set; failures fall back to rules-mode text.",
+        "Weather chips use a per-city cache and fail open: no weather data simply means no weather suggestions.",
+        "Order status is computed from created_at and simulated speed when tracked; there is no background worker."
+      ]
+    }
+  ]
+}

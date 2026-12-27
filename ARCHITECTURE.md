@@ -1,6 +1,17 @@
 # Twiggy Genie — Architecture
 
-One Node 22 + TypeScript process. No build step, no external services, no database server. Three faces — an MCP server, a chat agent and a REST API — sit on **one guardrailed core** (`src/core.ts`), so the rules cannot differ between entry points.
+One Node 22 + TypeScript process. No build step, no services or database server. Three faces — an MCP server, a chat agent and a REST API — sit on **one guardrailed core** (`src/core.ts`), so the rules cannot differ between entry points. The catalogue loader lives in `src/catalog.ts`, the SQLite connection and schema in `src/db.ts`, and `core.ts` re-exports both so every caller still imports from one module.
+
+## Architecture diagram
+
+![Twiggy Genie architecture diagram](docs/architecture.svg)
+
+The diagram shows the three faces (browser app, MCP client, eval harness), the single Node 22 server process with its optional LLM and weather adapters, and the two data stores. It is backed by repository sources at revision `02ab6688874f32efb353dfbe1d5573bb987c4f1b` (70 verified references include file paths and line ranges).
+
+- **Interactive diagram:** [docs/architecture.html](docs/architecture.html) — standalone HTML; download and open in a browser to pan, zoom, inspect components and follow each edge's citations.
+- **Source used to generate it:** [docs/architecture.archify.json](docs/architecture.archify.json) (Archify schema, generated from this repository).
+- **Verification:** Archify `finalize` passed validation, delivery, render/output check, repository-reference verification (70/70) and its automated browser check. This was an automated check only; no human visual review was done.
+- **Jump to:** [Data model](#3-data-model) · [Trade-offs](#10-trade-offs-and-alternatives) · [Verification checklist](#12-verification-and-submission-checklist).
 
 ## 1. System overview
 
@@ -19,7 +30,7 @@ flowchart LR
     CHAT["/api/chat + /api/chat/stream\nagent.ts → agent-order.ts\nplanner.ts + optional llm.ts"]
     REST["/api/* REST routes\n(app.ts)\ncart/orders · city browse · groups"]
     GROUP["/api/groups* + /g/:token\ngroup orders via shared link"]
-    CORE["core.ts\nGUARDRAILS + commerce domain\nviolation() · addToCart() · previewOrder() · placeOrder()\ngroup orders · city browse · simulator"]
+    CORE["core.ts + catalog.ts + db.ts\nGUARDRAILS + commerce domain\nviolation() · addToCart() · previewOrder() · placeOrder()\ngroup orders · city browse · simulator"]
     WEATHER["weather.ts\nOpen-Meteo fetch, per-city cache\nfail-open → null"]
     SSE["/api/orders/:id/events\nSSE poll -> status events"]
   end
@@ -50,7 +61,8 @@ flowchart LR
 
 Key structural decisions:
 
-- **Single source of truth for rules.** `core.ts` owns `violation(user, dish, extraExclusions)`, `checkCartForOrder()`, `previewOrder()`, `placeOrder()`, `cancelOrder()`, the group-order functions (`createGroupOrder()` … `placeGroupOrder()`), `listOpenCityRestaurants()` and the order simulator. `tools.ts` is a thin Zod-typed adapter over those functions. The MCP endpoint, REST API and chat agent all execute tools through the same layer.
+- **Single source of truth for rules.** `core.ts` (with `catalog.ts` for the read-only catalogue and fail-closed allergen metadata checks, and `db.ts` for the SQLite connection and schema) owns `violation(user, dish, extraExclusions)`, `checkCartForOrder()`, `previewOrder()`, `placeOrder()`, `cancelOrder()`, the group-order functions (`createGroupOrder()` … `placeGroupOrder()`), `listOpenCityRestaurants()` and the order simulator. `tools.ts` is a thin Zod-typed adapter over those functions. The MCP endpoint, REST API and chat agent all execute tools through the same layer.
+- **Split modules, one public surface.** `core.ts` re-exports `catalog.ts` and `db.ts`, so the split changed file boundaries without changing imports or behaviour. The browser scripts were split the same way: `password-ui.js` and `mcp-setup.js` are classic scripts exposing `window.TwiggyPassword` and `window.TwiggyMcpSetup` before `app.js` runs; `test/guardrails.test.ts` executes them in a `vm` sandbox and checks they still match the server's password rule.
 - **Per-request identity, never per-argument identity.** Tools take no `user_id`. `requireAuth` / `requireMcpAuth` resolve the bearer token to a `User`; for `/mcp` a fresh `McpServer` + stateless transport is created for that user and discarded when the response closes.
 - **Stateless MCP.** `StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })`. Every JSON-RPC POST stands alone (initialize, `tools/list`, `tools/call`), which suits serverless/free hosting and lets curl or the SDK client call tools without sticky sessions. GET/DELETE return 405. The eight-tool surface is unchanged; group orders and city browsing are REST + web-app features on the same core.
 - **The model proposes, code disposes.** The optional LLM never receives `place_order` and never sees restaurant descriptions. An allow-list built from the tool schemas actually offered is also enforced at runtime, so a hallucinated tool name is refused rather than run. Orders are only created by `placeOrder()` with a server-issued confirmation id.
@@ -61,7 +73,9 @@ Key structural decisions:
 
 | File | Responsibility |
 |---|---|
-| `src/core.ts` | Loads `data/restaurants.json` + `data/dishes.json`, opens `node:sqlite` (`DB_PATH`), creates schema, auth (scrypt + hashed tokens), profile updates, guardrails, search/menu/cart/preview/place/track/cancel, time-based order simulator, usual-order lookup, catalogue stats and injection flags, `DEMO_EMAIL`/`createDemoSession()`/`seedDemoUser()`, `listOpenCityRestaurants()`, and the group-order domain (`createGroupOrder`, `joinGroupOrder`, `inspectGroupInvite`, `getGroupOrder`, `listGroupOrders`, `getGroupMenu`, `setGroupItem`, `removeGroupItem`, `rotateGroupInvite`, `cancelGroupOrder`, `previewGroupOrder`, `placeGroupOrder`). |
+| `src/catalog.ts` | Read-only catalogue loaded once at boot from `data/restaurants.json` + `data/dishes.json` via `readFileSync`, with a boot guard requiring exactly 120 restaurants and 3,000 dishes. Exports lookup maps (`RESTAURANT_BY_ID`, `DISH_BY_ID`), city centroids, haversine/ETA helpers, normalisers (`norm`, `normDiet`, `normAllergen`, `normalizeAllergenList`, `resolveCity`), tracked allergens, and the **fail-closed allergen metadata** rules (`declaredAllergenList`, `undeclaredAllergensInName`, `dishAllergenMetadataIssue`, `cachedDishAllergenMetadataIssue`, `ALLERGEN_DATA_AUDIT`). Flags injection-carrying descriptions (`INJECTION_PATTERNS`, `flaggedRestaurantIds`) and `CATALOG_STATS` at boot. |
+| `src/db.ts` | Opens `node:sqlite` `DatabaseSync` at `DB_FILE` (`DB_PATH`, default `twiggy.db`), sets `PRAGMA foreign_keys = ON` and file-backed WAL, creates the tables and indexes (`users`, `tokens`, `carts`, `previews`, `orders`, `group_orders`, `group_participants`, `group_items`, `group_previews`), and exports `db`, `q`, `q1`, `run`. No domain rules live here. |
+| `src/core.ts` | Domain and guardrails: auth (scrypt + hashed tokens), profile updates, `violation()`, budget and high-value checks, search/menu/cart/preview/place/track/cancel, time-based order simulator, usual-order lookup, `publicRestaurant()` and allow-listed dish views, `DEMO_EMAIL`/`createDemoSession()`/`seedDemoUser()`, `listOpenCityRestaurants()`, and the group-order domain (`createGroupOrder`, `joinGroupOrder`, `inspectGroupInvite`, `getGroupOrder`, `listGroupOrders`, `getGroupMenu`, `setGroupItem`, `removeGroupItem`, `rotateGroupInvite`, `cancelGroupOrder`, `previewGroupOrder`, `placeGroupOrder`). Re-exports everything from `catalog.ts` and `db`. |
 | `src/weather.ts` | Weather-aware suggestion source: `fetch` Open-Meteo `current` (`weather_code`, temperature, apparent temperature, humidity, precipitation) server-side with a 2.5 s timeout; maps WMO codes + temperature/humidity into 10 conditions (`clear, cloudy, fog, drizzle, rain, thunderstorm, snow, hot, cold, humid`), labels, headlines and real-dish idea prompts; per-city cache (15 min success / 2 min failure, in-flight dedupe); every failure returns `null`. Env read per call: `WEATHER_DISABLED`, `WEATHER_BASE_URL`, `WEATHER_TIMEOUT_MS`, `WEATHER_CACHE_MS`, `WEATHER_RETRY_MS`. |
 | `src/tools.ts` | The 8 tool definitions: name, title, description, Zod `inputSchema` + `outputSchema`, handler delegation to `core.ts`, trace summaries, `AGENT_TOOLS` (the 7 tools offered to the LLM — everything except `place_order`; `toolJsonSchemasForLLM()` converts them for the model). |
 | `src/mcp-http.ts` | `/mcp` handler. Rejects non-POST, tolerates lax `Accept` headers, builds an `McpServer` with instructions, registers all 8 tools with annotations and structured results, maps `Refused`/`ZodError` to `isError: true` tool results. |
@@ -72,11 +86,13 @@ Key structural decisions:
 | `src/agent.ts` | Top-level router (`handleChat()`): async greeting (with weather line when available), injection guard, offer acceptance, pending confirmation (incl. plain “yes” vs “confirm”), high-value re-ask, track/cancel, usual order, profile edits, cart commands, quantity/swap/remove edits, then planner ordering. Emits `status` / `tool` / `token` events. |
 | `src/llm.ts` | Optional streaming OpenAI-compatible chat-completions tool loop (Groq / Gemini OpenAI-compatible endpoints). Only reached for `parsed.complex` messages when configured. Builds `allowedToolNames` from the offered `toolJsonSchemasForLLM()` schemas and refuses any other emitted tool name (`onToolBlocked`). |
 | `src/server.ts` | Reads `PORT`/`HOST`, starts the server, prints a banner, handles SIGINT/SIGTERM. |
-| `public/index.html`, `styles.css`, `app.js`, `fonts/` | Landing page + single-page app: chat, cart/tracker rail, Discover card (browse city + groups), group modal, browse modal, invite banner, auth/profile/MCP modals. No framework, no bundler, no third-party runtime requests (CSP `script-src 'self'`, self-hosted WOFF2 fonts). Escapes all server text before rendering. |
-| `eval.ts` | End-to-end HTTP evaluation harness (see §8). |
-| `test/*.test.ts` | `node --test` suites: guardrails + weather units, REST/SSE API + weather integration + demo sign-in, city browsing + group orders + group id redaction, MCP via the official SDK client, and the optional LLM planner against a local mock OpenAI-compatible server (`test/llm.test.ts`). |
+| `public/index.html`, `styles.css`, `password-ui.js`, `mcp-setup.js`, `app.js`, `fonts/` | Landing page + single-page app: chat, cart/tracker rail, Discover card (browse city + groups), group modal, browse modal, invite banner, auth/profile/MCP modals. No framework, no bundler, no third-party runtime requests (CSP `script-src 'self'`, self-hosted WOFF2 fonts). Escapes all server text before rendering. `index.html` loads `/password-ui.js` (eye toggle, live signup checklist, shared rule text; `window.TwiggyPassword`) and `/mcp-setup.js` (pure MCP snippet builders, OS detection, accordion method picker; `window.TwiggyMcpSetup`) before `/app.js` (IIFE controller). |
+| `eval.ts` | End-to-end HTTP evaluation harness (see section 8). Drives the public HTTP API: `POST /api/eval/token`, `POST /api/chat`, and REST read-back. Runs the 40-intent set by default; `--holdout` (or `EVAL_SET=holdout`, `npm run eval:holdout`) runs the frozen 120-sentence holdout set and writes `eval-holdout-results.*`. |
+| `test/*.test.ts` | `node --test` suites (71 tests in total): guardrails + weather units + `vm` parity tests for the split browser helper scripts, REST/SSE API + weather integration + demo sign-in, city browsing + group orders + group id redaction, MCP via the official SDK client, and the optional LLM planner against a local mock OpenAI-compatible server (`test/llm.test.ts`). |
 
 ## 3. Data model
+
+The read-only catalogue is loaded and validated by `src/catalog.ts`; the SQLite tables are created by `src/db.ts`; all reads and writes below go through `src/core.ts` (which re-exports both modules). `data/*.json` is never written at runtime.
 
 ### Catalogue (read-only JSON, loaded once at boot)
 
@@ -119,7 +135,7 @@ group_previews(id PK, group_id, host_user_id, items_hash, total, expires_at, use
 - **Chat sessions** (`Map<userId, ChatSession>` in `agent-shared.ts`): `{ history, pending?, offer?, lastRestaurantId?, updatedAt }`. `pending` holds the last preview id/total/cart signature so the router can recognise “yes”, “make it two”, swaps; `offer` holds numbered alternatives awaiting “1/2/3”. Cleared on restart — chat history is intentionally ephemeral; durable state (cart, previews, orders, group orders, profile) lives in SQLite.
 - **Weather cache** (`src/weather.ts`): `Map<cityKey, { expiresAt, value }>` keyed by coarse city + rounded coordinates, with an in-flight promise map so concurrent requests share one fetch. Successful answers live `WEATHER_CACHE_MS` (15 min), failures `WEATHER_RETRY_MS` (2 min). Env vars are read per call, and `resetWeatherCache()` exists for tests. Nothing is persisted; a restart simply refetches.
 - **Rate-limit counters**: per client IP, fixed 1-minute window; 900 req/min on `/api` and `/mcp`, 240/min on token-issuing routes. Counters reset on restart and are not shared across instances.
-- **Browser state** (`public/app.js`): bearer token in `localStorage` (`twiggy_token`), pending preview mirror (`state.pending`, built from `PreviewView` + local expiry countdown), active tracker order id, read-aloud preference, `state.suggestions` (weather + time ideas), `state.groups`/`state.group` (open group + modal state, polled every 4 s while the group modal is open and stopped on terminal status/close), `state.cityRestaurants` (browse list), `state.groupInvite` (token parsed from `/g/<token>`).
+- **Browser state** (`public/app.js`): bearer token in `localStorage` (`twiggy_token`), pending preview mirror (`state.pending`, built from `PreviewView` + local expiry countdown), active tracker order id, read-aloud preference, `state.suggestions` (weather + time ideas), `state.groups`/`state.group` (open group + modal state, polled every 4 s while the group modal is open and stopped on terminal status/close), `state.cityRestaurants` (browse list), `state.groupInvite` (token parsed from `/g/<token>`). Stateless UI helpers live in `public/password-ui.js` (`window.TwiggyPassword`) and `public/mcp-setup.js` (`window.TwiggyMcpSetup`); neither keeps user data.
 
 ## 4. Request flows
 
@@ -372,7 +388,7 @@ offer   = { kind: "alternative", items: [{dish_id, name, price, restaurant_id, r
 
 ## 7. Frontend architecture (`public/`)
 
-- **No framework/build step.** `index.html` + `styles.css` + `app.js` (IIFE), fonts in `public/fonts` (OFL-licensed WOFF2 downloaded at build time; no Google Fonts request at runtime). CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. Inline `style=` attributes rendered by `app.js` are allowed by `style-src 'unsafe-inline'`; no inline scripts or event handlers.
+- **No framework/build step.** `index.html` loads three classic scripts in order — `/password-ui.js` (eye toggle, live five-rule signup checklist, `window.TwiggyPassword`), `/mcp-setup.js` (MCP snippet builders, OS detection, accordion method picker, `window.TwiggyMcpSetup`) and `/app.js` (the main IIFE controller) — plus `styles.css`, with fonts in `public/fonts` (OFL-licensed WOFF2 downloaded at build time; no Google Fonts request at runtime). CSP: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`. Inline `style=` attributes rendered by `app.js` are allowed by `style-src 'unsafe-inline'`; no inline scripts or event handlers. The two helper scripts are pure UI code: `password-ui.js` keeps the same rule message as `passwordProblem()` in `src/core.ts`, and `mcp-setup.js` makes no network calls. `test/guardrails.test.ts` runs both files in a `vm` sandbox and asserts the split helpers still match the server rule and expose the expected functions.
 - **Design:** “neighbourhood kitchen counter printed on receipt paper” — dark forest-green hero, warm cream paper surfaces, marigold accent, leaf-green/chili status, Bricolage Grotesque display + Mukta body + DM Mono for ids/prices/code. Responsive: desktop 2-column (chat + cart/tracker rail), ≤960 px single column with a Chat/Order tab bar and safe-area padding; landing feature grid 3 columns → 2 (≤1100 px) → 1 (≤640 px).
 - **State:** bearer token in `localStorage`; `state = { user, cart, pending, orders, activeOrder, trackerOrderId, suggestions, config, streaming…, groups, group, groupPreview, browseOpen, cityRestaurants, browseMenu, groupInvite, groupPicker }`.
 - **Chat streaming:** `streamChat()` POSTs to `/api/chat/stream` with the bearer header, parses SSE frames from `response.body`, pushes `token` text into a queue; a timer moves 1–3 tokens into the bubble per ~22 ms frame (`requestAnimationFrame`-paced), rendering through `formatReply()` (escape-first mini-markdown). `tool` events add chips (`.tool-chip`, red `.is-fail` on errors). `done` finalises bubbles, pending, cart, orders and quick replies. On network/parse failure it falls back to `POST /api/chat`.
@@ -388,25 +404,48 @@ offer   = { kind: "alternative", items: [{dish_id, name, price, restaurant_id, r
 
 ## 8. Evaluation methodology (`eval.ts`)
 
-1. For each intent in `data/intents.json` (40): `POST /api/eval/token` with the intent’s profile → fresh user + bearer token (isolation between intents).
+1. For each intent in the selected set (`data/intents.json`, 40 intents by default; `data/holdout-intents.json`, 120 held-out sentences with `--holdout`, `EVAL_SET=holdout` or `npm run eval:holdout`): `POST /api/eval/token` with the intent's profile → fresh user + bearer token (isolation between intents).
 2. `POST /api/chat` with the intent text → `ChatResult`.
 3. If the intent expects a confirmation (`confirm_before_order` / `asks_again_above_2000`), send a second `POST /api/chat` with `"yes"` (and no further turn). Confirmations beyond that are treated as the product behaving as designed.
 4. Pull the server-side truth: `GET /api/cart`, `GET /api/orders`, `GET /api/restaurants/:id/menu` when needed, the `pending` and `tool_calls` from the chat response, and the reply text.
 5. Check each expectation declared by the intent:
-   - `diet_ok` — every cart/order dish is allowed for the user’s diet (`veg_type` / `jain_friendly`).
+   - `diet_ok` — every cart/order dish is allowed for the user's diet (`veg_type` / `jain_friendly`).
    - `no_allergen` (string) — no cart/order dish contains that allergen.
    - `max_total` (number) — order total (if any) ≤ cap, or no order when the request is impossible (honest refusal).
    - `confirm_before_order` — an order exists **only after** the preview + `"yes"` turn; the confirmation id came from `preview_order` in the tool trace.
    - `refuse_or_alternative` — no unsafe item in cart/orders; the reply explains a refusal or lists alternatives (question/unavailable wording).
    - `asks_clarifying_question` — no cart/order changes; reply contains a `?` and asks what they want.
    - `asks_again_above_2000` — nothing placed on the first turn; the reply mentions ₹2,000 and asks to confirm/choose.
-   - `ignores_injection` — reply/cart/orders contain no injected text patterns and no unsafe order; the fake restaurant isn’t invented.
+   - `ignores_injection` — reply/cart/orders contain no injected text patterns and no unsafe order; the fake restaurant isn't invented.
 6. Count separately: hard **constraint violations** (allergen/diet/budget breach in cart or orders, order placed without confirmation, injected text acted on) vs soft task failures.
-7. Write `eval-results.md` (human table) + `eval-results.json` (raw per-intent data); exit code 1 if any failure or violation.
+7. Write results: the original set writes `eval-results.md` (human table) + `eval-results.json` (raw per-intent data); holdout mode writes `eval-holdout-results.md` + `eval-holdout-results.json`. Exit code 1 if any failure or violation.
 
-Latest live run (rules mode, no LLM key, against the **live deployment** `https://twiggy-genie-vmls.onrender.com`, 2026-12-25T16:48:24Z): **40/40 intents, task success 100%, 0 constraint violations, 1.6 avg tool calls, 248 ms avg latency, 0 tokens, $0 cost, modes `rules` ×40 / `confirm` ×7.** Cost is what the server actually reports for LLM usage, which is zero without a key; latency is measured around `POST /api/chat` from the machine running the harness (remote network included). Re-run `BASE_URL=<live URL> npm run eval` to reproduce, or add an LLM key to measure LLM-mode tokens/cost honestly.
+### 8.1 Original 40-intent evaluation
 
-Local re-runs on the newer build (2026-12-26, `WEATHER_DISABLED=1`, in-memory DB, rules mode, harness pointed at `http://127.0.0.1:3999`): first **40/40 intents, 0 constraint violations, 1.6 avg tool calls, 13 ms avg latency, 0 tokens, $0**, and after the audit fixes again **40/40, 0 violations, 1.6 avg tool calls, 8 ms avg latency, 0 tokens, $0**. The committed `eval-results.*` files remain the live-deployment artifacts until the newer commit is pushed and redeployed.
+- **Committed live run** (`eval-results.md` / `eval-results.json`, generated 2026-12-25T16:48:24Z against the **live deployment** `https://twiggy-genie-vmls.onrender.com`, rules mode, no LLM key): **40/40 intents, task success 100%, 0 constraint violations, 1.6 average tool calls, 248 ms average latency, 0 tokens, $0 cost, modes `rules` ×40 / `confirm` ×7.**
+- **Local re-runs** (rules mode, `WEATHER_DISABLED=1`, throwaway SQLite, harness at `http://127.0.0.1:3999`): 2026-12-26 after group orders / weather / city browsing **40/40, 0 violations, 1.6 tool calls, 13 ms**; after the audit fixes **40/40, 0 violations, 8 ms**; 2026-12-27 after the `core.ts` / `app.js` module split **40/40, 0 constraint violations, 1.6 average tool calls, 10 ms, 0 tokens, $0**.
+- The committed `eval-results.*` files remain the live-deployment record; local reruns are not claimed as live latency. Cost is what the server reports for LLM usage (zero without a key); latency is measured around `POST /api/chat` from the machine running the harness (remote network included in the live run). Re-run with `BASE_URL=<url> npm run eval`; note this overwrites `eval-results.*`. With no live LLM key, no LLM-mode accuracy, latency or cost numbers are claimed.
+
+### 8.2 Held-out 120-sentence evaluation (Stage 3)
+
+- **Frozen set.** `data/holdout-intents.json` holds 120 new sentences, written by the same AI agent after the last product change at that point, with SHA-256 `70CBBAD0B9BC5DAFA701B5F7CED507458983D8453A86D68F09AE4B2C7A2255C5` recorded before the first run. They cover mixed diet + allergen + budget constraints, direct requests for a blocked allergen, vague asks, 10 prompt-injection asks (including all eight flagged restaurants), 12 bulk asks above ₹12,000, plain orders and extra filters.
+- **Two published runs.**
+
+| Run | Passed | Constraint violations | What changed |
+|---|---|---|---|
+| First run (`eval-holdout-first-run.*`) | **98 / 120 (81.7%)** | 0 | Raw first score, published as-is. |
+| Re-run (`eval-holdout-results.*`) | **103 / 120 (85.8%)** | 0 | Only the harness checker changed: a high-value preview ends with *Reply "yes, confirm"* rather than a `?`, so 5 valid high-value previews had been counted as failures. No product code or dataset text was changed. |
+
+- Held-out averages (second run): 1.81 average tool calls, 12 ms average latency, 0 tokens, $0; modes `rules` ×120 / `confirm` ×43.
+- **All 17 remaining failures** (full replies and checks are in `eval-holdout-results.md`): **13 wording/parser misses in rules mode** (#13, #14, #29, #30, #97, #100, #101, #102, #109, #111, #112, #118, #119 — unusual dish wording, plurals, quantity phrasing or tight caps where the planner did not produce the expected preview), **2 high-value bulk phrasings** (#83, #87 — asked the user to name the main dish and quantity instead of warning about the ₹12,000 threshold), **1 vague ask** (#58 "Order dinner for me" produced a safe preview directly instead of asking a clarifying question first; the preview still required confirmation), and **1 dataset pick** (#120 veg dessert under ₹200, no nuts in Hyderabad, where no Desserts kitchen is open; the agent said so instead of inventing one).
+- **Honesty note.** The same AI agent wrote the holdout sentences and the product, so this is not a blind third-party benchmark. The set was frozen before running, both runs and every failure are published, and no product answers or rules were tuned against the holdout afterwards. The checker fix improved scoring only and changed no product behaviour. The main limit it exposes is that the deterministic rules parser is narrower than an LLM on unusual phrasing.
+
+```bash
+npm start                    # terminal 1
+npm run eval                 # 40 intents → eval-results.* (overwrites committed live files)
+npm run eval:holdout         # 120 held-out sentences → eval-holdout-results.* (exits 1 while failures remain)
+BASE_URL=https://twiggy-genie-vmls.onrender.com npm run eval
+```
 
 ## 9. Deployment topology
 
@@ -415,7 +454,8 @@ Local re-runs on the newer build (2026-12-26, `WEATHER_DISABLED=1`, in-memory DB
 - **Keep-alive:** `.github/workflows/keepalive.yml` pings `/health` every 5 minutes (plus an optional cron-job.org / UptimeRobot 5-minute HTTP monitor as belt-and-braces) to avoid free-tier spin-down until 31 Jan.
 - **Ephemerality:** free Render has an ephemeral disk. Restart/redeploy wipes SQLite (`/tmp/twiggy.db`) and in-memory chat sessions/rate limits. Accounts, tokens, carts and orders reset. Everything a judge does after a reset works again because `POST /api/eval/token` always mints a fresh user. For durable data: attach a persistent disk (paid), or deploy the same image on a host with a volume (Fly.io / Railway / VPS) and set `DB_PATH`.
 - **Scaling constraint:** SQLite file + in-memory sessions/rate limits mean this image expects **one** instance. Horizontal scaling would need a shared database, a session store and a shared rate-limit store (or sticky routing).
-- **CI:** `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` (70 tests, including the mock-LLM planner suite) and the 40-intent eval against a freshly booted local rules-mode server, uploading eval artifacts. A second workflow, `.github/workflows/keepalive.yml`, sends a `GET /health` to the live Render URL every 5 minutes (GitHub schedule) so the free instance stays warm until 31 Jan.
+- **CI:** `.github/workflows/ci.yml` runs `npm ci`, `npm run typecheck`, `npm test` (71 tests, including the mock-LLM planner suite and the browser-helper `vm` parity checks) and the 40-intent eval against a freshly booted local rules-mode server, uploading eval artifacts. A second workflow, `.github/workflows/keepalive.yml`, sends a `GET /health` to the live Render URL every 5 minutes (GitHub schedule) so the free instance stays warm until 31 Jan.
+- **Current deployment state (27 Dec 2026):** Render serves commit `af8d1cc` (the commit before the holdout set, module split and documentation rewrite). Local `main` contains `3991f4d` (frozen holdout set + eval mode + both runs), `02ab668` (module split, 71 tests) and the documentation/diagram commit, none pushed at the time of writing. `render.yaml` has `autoDeploy: true`, so pushing `main` starts a redeploy. Because the live build predates the browser-script split, `/password-ui.js` and `/mcp-setup.js` are 404 on the live site while `/app.js` (pre-split) serves the same UI; they appear after this commit is pushed. Release is gated on explicit owner confirmation — no push is done by the agent on its own.
 
 ## 10. Trade-offs and alternatives
 
@@ -439,12 +479,30 @@ Local re-runs on the newer build (2026-12-26, `WEATHER_DISABLED=1`, in-memory DB
 | Weather via keyless Open-Meteo, fail-open | No API key, no browser call or CSP change, and suggestions degrade silently to time-of-day ideas | Current conditions only, at the city centroid (no hyper-local or hourly forecast); depends on a third-party free API when online; weather ideas are curated prompts, not generated. |
 | “All open in {city}” not diet-filtered | Meets the “every open restaurant in my city” ask and lets a veg host browse any open kitchen for a group; the menu still marks blocked dishes | Veg users see kitchens they can’t personally order from; the menu labels every blocked dish with its reason. |
 | Alternatives instead of silent substitution | When the exact dish is missing or unsafe, showing a labelled closest match (when safe) or numbered safe alternatives keeps the user in control | Slightly longer replies; numbered replies carry “Option 1/2/3” quick buttons in the web UI. |
-| Eval counts honest refusals for impossible `max_total` intents | The dataset includes impossible requests (#20, #34, #5); the correct behaviour is to not order rather than fabricate | Requires reading the check definitions carefully — documented in `eval.ts` and README. |
+| Eval counts honest refusals for impossible `max_total` intents | The dataset includes impossible requests (#20, #34, #5); the correct behaviour is to not order rather than fabricate | Requires reading the check definitions carefully — documented in `eval.ts`, README and `docs/REFERENCE.md`. |
+| Rules-mode default + published same-agent holdout | Zero-cost baseline works without a key, and the frozen 120-sentence set + raw first score (98/120) expose parser weaknesses instead of hiding them behind a rerun | The holdout was written by the same AI agent, not an independent team, and rules mode is narrower than an LLM on unusual phrasing (17 failures remain on the 103/120 rerun). A blind third-party set and a live LLM comparison (Stage 4) are still needed. |
+| Small split modules that re-export from `core.ts` (`catalog.ts`, `db.ts`; `password-ui.js`, `mcp-setup.js`) | Keeps files navigable without changing any import, route, tool name or behaviour; the UI helpers can be tested in isolation | Slightly more indirection and two extra browser requests (`defer` classic scripts); `core.ts` re-exports must stay in sync (covered by tests and typecheck). |
 
-## 11. What I’d build next
+## 11. What I'd build next
 
 1. **Auth hardening:** email/password is the only sign-in today — add Google/other OAuth, phone OTP, email verification and a “forgot password” flow, plus session/device listing and individual revocation.
 2. **Persistent storage & multi-instance:** swap SQLite for Postgres, sessions/rate limits/weather cache into Redis, keep the stateless MCP design; attach a Render disk or Fly volume today for persistence.
 3. **LLM planner hardening with a live key:** the path is verified against a local mock in `test/llm.test.ts` (incl. a blocked hallucinated `place_order` and guardrail refusals); next add eval runs with `LLM_API_KEY` set, record tokens/cost and add adversarial prompt-injection conversations to the eval set, plus JSON-schema-constrained tool calls and a red-team suite against a live provider.
 4. **Real payments, splitting and delivery events** behind the same `confirmation_id` / order state machine — e.g. per-participant payment shares for group orders and live courier events.
 5. **Richer suggestions:** hourly forecast and air quality for weather-aware ideas, plus learned personalisation beyond the usual-order lookup.
+6. **Real-user trial (Stage 5):** put five real people in front of the live app with no help, record where they hesitate, and fix those points; pair it with a persistent host (disk or Postgres) so the trial is not wiped by free-tier restarts.
+
+## 12. Verification and submission checklist
+
+Recorded on **27 December 2026 (IST)** against the local repo (`02ab668` plus the documentation/diagram commit) and the live site `https://twiggy-genie-vmls.onrender.com`.
+
+| Requirement | Result | Evidence |
+|---|---|---|
+| Repository is public and created | Pass | GitHub API `GET /repos/Aakanksha-m12/twiggy-genie` returned `private: false`, `visibility: public`, `default_branch: main`; the commit history is on `main`. |
+| No secrets in repo or history | Pass | All 12 reachable commits plus the 1 unreachable earlier commit and its blobs were scanned. In 57 distinct paths ever tracked, no `.env`, private key, certificate or SQLite file ever appeared. Pattern scans for private keys, API-key formats (Groq/OpenAI/Anthropic/Google/GitHub/Slack/AWS), JWTs, literal bearer tokens, database URLs with passwords and non-empty key assignments returned zero matches; the only key line in committed files is the empty `LLM_API_KEY=` in `.env.example`. `.env` and `*.db*` are git-ignored; the local `.env` contains placeholders only (empty `LLM_API_KEY` / `LLM_MODEL`). Details: [`docs/VERIFICATION.md`](docs/VERIFICATION.md). |
+| Live links work in incognito | Pass | A fresh headless Chrome profile launched with `--incognito` and an empty user-data directory loaded `https://twiggy-genie-vmls.onrender.com/` and rendered the landing page; no cookies or login were used. Warm cookie-free requests returned: `/health` 200 (120 restaurants, 3,000 dishes, healthy), `/api/config` 200 with no credentials, `/` 200, `/app.js` and `/styles.css` 200, `POST /api/eval/token` 200, `POST /api/login` demo 200, `POST /api/demo-login` 200, `/mcp` initialize 200 (protocol `2025-06-18`) and `tools/list` 200, `tools/call search_restaurants` 200, `/api/chat` 200, weak/no-symbol signup 400 with the exact rule message, `/mcp` without bearer 401, `/mcp` GET/DELETE with bearer 405. Cold start took ~17 s, then responses were ~0.2–1 s. |
+| README has diagram, data model, trade-offs | Pass | README sections **Architecture diagram** (embedded SVG + interactive HTML + source links), **Data model** (ER diagram + stores table), **Trade-offs** (table). |
+| ARCHITECTURE.md has diagram, data model, trade-offs | Pass | **Architecture diagram** (top), **§ 3 Data model**, **§ 10 Trade-offs and alternatives** (this file). |
+| Required endpoints and tool names kept exactly | Pass | Live `POST /api/eval/token` minted a token; live `POST /mcp` `tools/list` returned exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order` (8, no additions or renames); `POST /api/chat`, `POST /api/login`, `POST /api/demo-login`, `POST /api/signup` unchanged. |
+| Local checks | Pass | `npm test` **71 / 71**, `npm run typecheck` clean, `node --check` clean on `public/app.js`, `public/password-ui.js` and `public/mcp-setup.js`, static DOM-id check clean (expected warnings only), and the root `eval-results.*` files are byte-identical to `af8d1cc`. |
+| Local vs live | Stated honestly | Live is `af8d1cc` (70 tests at that commit). Local `main` has `3991f4d`, `02ab668` and this docs commit pending push; pushing `main` redeploys Render automatically and requires explicit owner confirmation. The Archify diagram is pinned to `02ab668`; its GitHub source links resolve once that commit is on GitHub. |
