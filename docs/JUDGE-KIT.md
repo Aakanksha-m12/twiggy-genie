@@ -1,6 +1,6 @@
 # Judge kit — logins, tokens, MCP clients and REST API
 
-Everything here was checked against the live deployment on 27 December 2026 unless marked otherwise. The live site is **https://twiggy-genie-vmls.onrender.com**; the live deployment currently runs commit `af8d1cc`. Local `main` has newer commits (`3991f4d` holdout eval, `02ab668` module split, and the documentation/diagram commit) that are not pushed yet; see the [README](../README.md#status-and-roadmap).
+Everything here was checked against the live deployment on 27 December 2026 unless marked otherwise. The live site is **https://twiggy-genie-vmls.onrender.com**; it is rebuilt from public `main` and runs runtime code `8e7950b` (including the holdout set, module split and documentation/diagram). See the [README](../README.md#status-and-roadmap) for the commit list.
 
 ## 1. Demo login
 

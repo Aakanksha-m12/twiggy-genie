@@ -6,19 +6,19 @@ This page collects the detail that does not need to be on the two-minute [README
 
 | Area | Status |
 |---|---|
-| Required contract — eight MCP tools with exact names, `POST /api/eval/token`, dataset 120 restaurants / 3,000 dishes, guardrails in code | Live (`af8d1cc`) and verified again on 27 Dec 2026 |
-| Web app — chat with streaming replies, tool chips, cart/preview rail, live tracker, profile drawer, auth, demo login, signup 8–12 strong-password checklist, eye toggles | Live (`af8d1cc`) |
-| Group orders via shared link (`/g/<token>`), weather-aware suggestions, "All open in {city}" browsing | Live (`c470620` and later) |
+| Required contract — eight MCP tools with exact names, `POST /api/eval/token`, dataset 120 restaurants / 3,000 dishes, guardrails in code | Live (runtime code `8e7950b`) and verified again on 27 Dec 2026 |
+| Web app — chat with streaming replies, tool chips, cart/preview rail, live tracker, profile drawer, auth, demo login, signup 8–12 strong-password checklist, eye toggles | Live (runtime code `8e7950b`) |
+| Group orders via shared link (`/g/<token>`), weather-aware suggestions, "All open in {city}" browsing | Live (`c470620` and later; runtime code `8e7950b`) |
 | Audit fixes — no credentials in `/api/config`, credential-free `POST /api/demo-login`, group participant id redaction, runtime LLM tool allow-list | Live |
-| Guided MCP setup panel — Create key → Test connection → Add to AI app (Claude connector and Claude Desktop on Windows, Cursor one-click / Windows, Other app) | Live (`495dfeb`/`af8d1cc`) |
-| Usability pass — plain auth titles, voice-unavailable note, specific missing-password hints, collapsed MCP rows and examples, empty-state rail cards, budget hints/checks, right-side profile drawer | Live (`af8d1cc`) |
-| Frozen 120-sentence holdout set, `eval:holdout` mode, both published runs | Local commit `3991f4d` — not pushed yet |
-| Module split `core.ts` → `catalog.ts` + `db.ts` and `app.js` → `password-ui.js` + `mcp-setup.js`; 71 tests | Local commit `02ab668` — not pushed yet |
-| README/docs rewrite and Archify architecture diagram | Local documentation commit — not pushed yet |
+| Guided MCP setup panel — Create key → Test connection → Add to AI app (Claude connector and Claude Desktop on Windows, Cursor one-click / Windows, Other app) | Live (runtime code `8e7950b`) |
+| Usability pass — plain auth titles, voice-unavailable note, specific missing-password hints, collapsed MCP rows and examples, empty-state rail cards, budget hints/checks, right-side profile drawer | Live (runtime code `8e7950b`) |
+| Frozen 120-sentence holdout set, `eval:holdout` mode, both published runs | Live — pushed in `3991f4d`; published runs unchanged |
+| Module split `core.ts` → `catalog.ts` + `db.ts` and `app.js` → `password-ui.js` + `mcp-setup.js`; 71 tests | Live — pushed in `02ab668`, 71 tests |
+| README/docs rewrite and Archify architecture diagram | Live — pushed in `8e7950b`; README diagram image verified rendering on GitHub |
 | Stage 4: live LLM-model comparison | Blocked — no `LLM_API_KEY` / `LLM_MODEL` in `.env` |
 | Stage 5: five real users order without help | Not started |
 
-The live site runs `af8d1cc` (70 tests at that commit). Render's `autoDeploy: true` redeploys `main` when it is pushed; no push is made without explicit owner confirmation. At the live `af8d1cc`, the browser loads the pre-split `/app.js` (the same UI); `/password-ui.js` and `/mcp-setup.js` exist only after `02ab668` is pushed.
+The live site runs runtime code `8e7950b` — the split build; `/password-ui.js` and `/mcp-setup.js` both return 200 and are loaded before `app.js`. Render's `autoDeploy: true` redeploys `main` on each push; the push to `main` was explicitly confirmed by the owner, and post-deploy contract and incognito checks passed.
 
 ## Scripts and local setup
 

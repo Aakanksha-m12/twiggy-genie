@@ -4,7 +4,7 @@ Order food from **120 Twiggy kitchens across six Indian cities** in plain langua
 
 **Live app:** https://twiggy-genie-vmls.onrender.com · **MCP endpoint:** https://twiggy-genie-vmls.onrender.com/mcp (Streamable HTTP, `Authorization: Bearer <token>`) · **Repo:** https://github.com/Aakanksha-m12/twiggy-genie (public)
 
-> **Verified 27 Dec 2026.** The live site was checked from a fresh incognito Chrome profile and with cookie-free requests: `/health` (120 restaurants, 3,000 dishes), demo login, `POST /api/eval/token`, `/mcp` (`initialize`, all eight tools, `tools/call`), chat and signup validation all worked. The live deployment currently runs commit `af8d1cc`. Local `main` also has `3991f4d` (frozen holdout eval), `02ab668` (module split) and this documentation commit — **not pushed yet**. Render's free server sleeps when idle; the first request can take ~15–30 seconds to wake it.
+> **Verified 27 Dec 2026, after pushing `main`.** The live site (rebuilt from `main`, runtime code `8e7950b`) was checked from a fresh incognito Chrome profile and with cookie-free requests: `/health` (120 restaurants, 3,000 dishes), demo login, `POST /api/eval/token`, `/mcp` (`initialize`, all eight tools, `tools/call`), `/password-ui.js`, `/mcp-setup.js`, chat and signup validation all worked. In incognito, clicking **Try the demo kitchen** signed in and `hi` returned a profile-aware reply. Render's free server sleeps when idle; the first request can take ~15–30 seconds to wake it.
 
 ## What it does
 
@@ -147,9 +147,9 @@ Raw evidence: [`eval-results.md`](eval-results.md) (committed live run), [`eval-
 | 3 | Held-out evaluation | Done — frozen 120-sentence set; raw 98/120 and rerun 103/120 published with all 17 failures. Same-agent authorship is disclosed; not a blind third-party benchmark. |
 | 4 | Real AI-model comparison | **Blocked** — no `LLM_API_KEY`/`LLM_MODEL` is set. The optional OpenAI-compatible planner is tested only against a local mock; no live LLM accuracy, latency or cost numbers are claimed. |
 | 5 | Five real users order without help | **Not started** — needs real people trying the live app. |
-| 6 | Cleanup and documentation | Done locally — modules split, README/docs rewritten, Archify diagram added, checks rerun. Pending push and Render redeploy. |
+| 6 | Cleanup and documentation | Done — modules split, README/docs rewritten, Archify diagram added, pushed to `main` (`8e7950b`), Render redeployed and live checks passed. |
 
-**Live versus local.** Render serves `af8d1cc`: the app, contract, demo login, password policy and MCP endpoint are live, with 70 tests at that commit. The commits after it exist only in the local repo until pushed: `3991f4d` adds the holdout set and eval mode, `02ab668` splits `core.ts` into `catalog.ts` + `db.ts` and `app.js` helpers into `password-ui.js` + `mcp-setup.js` (71 tests), and the docs/diagram commit adds this page. Render auto-deploys `main` when it is pushed.
+**Live deployment.** All commits are pushed to public `main` and Render has redeployed (runtime code `8e7950b`): `3991f4d` adds the frozen holdout set and eval mode, `02ab668` splits `core.ts` into `catalog.ts` + `db.ts` and `app.js` helpers into `password-ui.js` + `mcp-setup.js` (71 tests), and `8e7950b` adds this README, `ARCHITECTURE.md`, the architecture diagram and the docs. The live site now serves the split helper files, and the diagram's source links on GitHub resolve against `02ab668`. Later documentation-only pushes redeploy the same runtime code.
 
 ## Project layout
 
@@ -167,7 +167,7 @@ eval.ts    eval harness; eval-results.*, eval-holdout-first-run.*, eval-holdout-
 
 ## Secrets and safety
 
-- **No secrets in the repo or its history.** `.env`, `*.db`, `*.db-shm` and `*.db-wal` are git-ignored and excluded from the Docker image. `.env.example` contains only placeholders (the only key line is an empty `LLM_API_KEY=`). A scan of all 12 commits plus the one unreachable earlier commit found no private keys, API keys, access tokens, JWTs, database URLs with passwords, `.env` files or database files. Details: [docs/VERIFICATION.md](docs/VERIFICATION.md).
+- **No secrets in the repo or its history.** `.env`, `*.db`, `*.db-shm` and `*.db-wal` are git-ignored and excluded from the Docker image. `.env.example` contains only placeholders (the only key line is an empty `LLM_API_KEY=`). A scan of all 14 commits plus the one unreachable earlier commit found no private keys, API keys, access tokens, JWTs, database URLs with passwords, `.env` files or database files. The only non-empty key assignment in tracked code is the dummy fixture `process.env.LLM_API_KEY = "test-key"` in `test/llm.test.ts`, used against the local mock server; it is not a credential. Details: [docs/VERIFICATION.md](docs/VERIFICATION.md).
 - **Secrets stay out of the browser.** `GET /api/config` returns no demo block or credentials; demo sign-in uses `POST /api/demo-login`; tokens are random and stored as SHA-256; passwords are scrypt hashes; invite tokens are 192-bit values stored only as SHA-256.
 - **Rules live in code.** Allergen metadata fails closed; diet, budget, one-kitchen-per-cart, closed kitchens, confirmation ids and the ₹2,000 check are enforced inside `core.ts`. The optional LLM never receives `place_order` and is held to a runtime allow-list of the seven tools it is offered; restaurant descriptions never reach it.
 
