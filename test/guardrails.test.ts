@@ -671,3 +671,49 @@ test("weatherForPlace fails open when disabled or given bad coordinates", async 
     w.resetWeatherCache();
   }
 });
+
+test("front-end helper scripts stay in sync with server rules and load before app.js", async () => {
+  const { readFileSync, existsSync } = await import("node:fs");
+  const { runInNewContext } = await import("node:vm");
+  const pub = (rel: string) => new URL(`../public/${rel}`, import.meta.url);
+
+  // password-ui.js runs as a classic browser script; load it in a tiny sandbox.
+  const pwCtx: any = { window: {}, document: { getElementById: () => null, querySelector: () => null } };
+  runInNewContext(readFileSync(pub("password-ui.js"), "utf8"), pwCtx);
+  const ui = pwCtx.window.TwiggyPassword;
+  assert.ok(ui, "password-ui.js exposes window.TwiggyPassword");
+  const samples = [
+    "", "short1!", "alllowercase1!", "ALLUPPERCASE1!", "NoNumbers!!", "NoSymbols123",
+    "Has space 1A", "Twiggy@2026", "Twiggy@20261", "Abcdef1!", "Abcdef1!xyz",
+    "Twiggy##2026", "Twiggy 2026!", "A1!aaaaa", "A1!aaaaaaaaaaaaaaaa",
+  ];
+  for (const sample of samples) {
+    const server = c.passwordProblem(sample);
+    const client = ui.passwordProblem(sample) || null;
+    assert.equal(client, server, `client/server password rule agree for ${JSON.stringify(sample)}`);
+  }
+  assert.equal(ui.PASSWORD_MESSAGE, c.passwordProblem("weak"));
+  assert.equal(ui.passwordProblem("Twiggy@2026"), "");
+
+  // mcp-setup.js is self-contained: snippet builders need no app state.
+  const mcpCtx: any = {
+    window: { location: { origin: "http://localhost:3999", protocol: "http:" } },
+    navigator: { userAgent: "Mozilla/5.0 (Windows NT 10.0)", platform: "Win32" },
+    document: { getElementById: () => null },
+    btoa: (s: string) => Buffer.from(s, "utf8").toString("base64"),
+  };
+  runInNewContext(readFileSync(pub("mcp-setup.js"), "utf8"), mcpCtx);
+  const mcp = mcpCtx.window.TwiggyMcpSetup;
+  assert.ok(mcp && typeof mcp.powershellSetupCommand === "function" && typeof mcp.showMcpMethod === "function");
+  assert.equal(mcp.mcpClaudeConnectorUrl(), "https://twiggy-genie-vmls.onrender.com/mcp");
+  assert.match(mcp.powershellSetupCommand("cursor", "tok"), /\.cursor/);
+  assert.match(mcp.powershellSetupCommand("claude", "tok"), /claude_desktop_config\.json/);
+  assert.match(mcp.cursorInstallUrl("tok"), /^cursor:\/\/anysphere\.cursor-deeplink\/mcp\/install\?name=twiggy-genie&config=/);
+
+  // index.html loads both helpers before the main controller, and every local script exists.
+  const html = readFileSync(pub("index.html"), "utf8");
+  const order = ["/password-ui.js", "/mcp-setup.js", "/app.js"].map((src) => html.indexOf(`src="${src}"`));
+  assert.ok(order.every((i) => i > 0), "all three scripts are referenced");
+  assert.ok(order[0] < order[1] && order[1] < order[2], "helpers load before app.js");
+  for (const rel of ["password-ui.js", "mcp-setup.js", "app.js"]) assert.ok(existsSync(pub(rel)), `${rel} exists`);
+});

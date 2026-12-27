@@ -11,6 +11,19 @@
   const SPEAK_KEY = "twiggy_speak";
   const REDUCED_MOTION = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+  // Self-contained UI helpers live in classic scripts loaded before this file.
+  const { passwordProblem, setPasswordVisible, togglePasswordVisibility, updateSignupPasswordUI } =
+    window.TwiggyPassword;
+  const {
+    isWindowsClient,
+    mcpPageIsLocal,
+    mcpClaudeConnectorUrl,
+    cursorInstallUrl,
+    mcpSnippets,
+    powershellSetupCommand,
+    showMcpMethod,
+  } = window.TwiggyMcpSetup;
+
   const STATUS_STEPS = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
   const state = {
@@ -327,63 +340,6 @@
     const el = $(id);
     el.textContent = message;
     el.hidden = !message;
-  }
-
-  // Password fields: show/hide eye toggle + live signup strength checklist.
-  // The message matches passwordProblem() in src/core.ts.
-  const PASSWORD_MESSAGE =
-    "Use 8 to 12 characters with at least one uppercase letter, one lowercase letter, one number and one symbol (like ! @ #).";
-  const PASSWORD_RULES = [
-    { key: "length", need: "8 to 12 characters", test: (p) => p.length >= 8 && p.length <= 12 },
-    { key: "upper", need: "an uppercase letter (A\u2013Z)", test: (p) => /[A-Z]/.test(p) },
-    { key: "lower", need: "a lowercase letter (a\u2013z)", test: (p) => /[a-z]/.test(p) },
-    { key: "number", need: "a number (0\u20139)", test: (p) => /[0-9]/.test(p) },
-    { key: "symbol", need: "a symbol (like ! @ #)", test: (p) => /[^A-Za-z0-9\s]/.test(p) },
-  ];
-
-  function passwordProblem(password) {
-    return PASSWORD_RULES.every((rule) => rule.test(password)) ? "" : PASSWORD_MESSAGE;
-  }
-
-  function setPasswordVisible(inputId, buttonId, visible) {
-    const input = $(inputId);
-    const btn = $(buttonId);
-    if (!input || !btn) return;
-    input.type = visible ? "text" : "password";
-    btn.setAttribute("aria-pressed", String(visible));
-    const label = visible ? "Hide password" : "Show password";
-    btn.setAttribute("aria-label", label);
-    btn.title = label;
-  }
-
-  function togglePasswordVisibility(inputId, buttonId) {
-    const input = $(inputId);
-    const btn = $(buttonId);
-    if (!input || !btn) return;
-    setPasswordVisible(inputId, buttonId, input.type === "password");
-  }
-
-  function updateSignupPasswordUI() {
-    const input = $("signupPassword");
-    if (!input) return;
-    const value = input.value;
-    const missing = [];
-    for (const rule of PASSWORD_RULES) {
-      const met = rule.test(value);
-      if (!met) missing.push(rule.need);
-      const item = document.querySelector(`#signupPasswordRules [data-pw-rule="${rule.key}"]`);
-      if (item) item.classList.toggle("is-met", met);
-    }
-    const allMet = missing.length === 0;
-    const strength = $("signupPasswordStrength");
-    if (strength) {
-      strength.classList.toggle("is-ok", value.length > 0 && allMet);
-      strength.textContent = !value
-        ? ""
-        : allMet
-          ? "Strong password."
-          : `Still needed: ${missing.join(", ")}.`;
-    }
   }
 
   function resetAuthFields() {
@@ -2523,124 +2479,8 @@
   // MCP modal
   // -------------------------------------------------------------------------
 
-  function isWindowsClient() {
-    const ua = navigator.userAgent || "";
-    return /Windows/i.test(ua) || /Win/i.test(navigator.platform || "");
-  }
-
-  const LIVE_ORIGIN = "https://twiggy-genie-vmls.onrender.com";
-
-  function mcpPageIsLocal() {
-    return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(window.location.origin);
-  }
-
-  // Claude's custom connectors connect from Anthropic's servers, so they need the deployed HTTPS URL.
-  function mcpClaudeConnectorUrl() {
-    const origin = window.location.origin;
-    const reachable = window.location.protocol === "https:" && !mcpPageIsLocal();
-    return (reachable ? origin : LIVE_ORIGIN) + "/mcp";
-  }
-
-  function cursorInstallUrl(token) {
-    const cfg = JSON.stringify({
-      url: window.location.origin + "/mcp",
-      headers: { Authorization: "Bearer " + (token || "<YOUR_KEY>") },
-    });
-    return "cursor://anysphere.cursor-deeplink/mcp/install?name=twiggy-genie&config=" + encodeURIComponent(btoa(cfg));
-  }
-
   let mcpClaudePicked = "";
   let mcpCursorPicked = "";
-
-  function mcpSnippets(token) {
-    const origin = window.location.origin;
-    const mcpUrl = origin + "/mcp";
-    const t = token || "<YOUR_KEY>";
-    const headerValue = "Authorization: Bearer " + t;
-    const cursorConfig = {
-      mcpServers: {
-        "twiggy-genie": {
-          url: mcpUrl,
-          headers: { Authorization: "Bearer " + t },
-        },
-      },
-    };
-    const curlText = [
-      "# 1) Create a fresh test user and bearer token",
-      `curl -s -X POST ${origin}/api/eval/token \\`,
-      '  -H "Content-Type: application/json" \\',
-      `  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'`,
-      "",
-      "# 2) List the eight MCP tools over Streamable HTTP",
-      `curl -s ${mcpUrl} \\`,
-      `  -H "${headerValue}" \\`,
-      '  -H "Content-Type: application/json" \\',
-      '  -H "Accept: application/json, text/event-stream" \\',
-      `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}'`,
-    ].join("\n");
-    return {
-      cursorText: JSON.stringify(cursorConfig, null, 2),
-      headerLine: headerValue,
-      curlText,
-    };
-  }
-
-  function powershellSetupCommand(kind, token) {
-    const origin = window.location.origin;
-    const t = token || "<YOUR_KEY>";
-    const isClaude = kind === "claude";
-    const entry = isClaude
-      ? {
-          command: "cmd",
-          args: ["/c", "npx", "-y", "mcp-remote", origin + "/mcp", "--header", "Authorization: Bearer " + t],
-        }
-      : { url: origin + "/mcp", headers: { Authorization: "Bearer " + t } };
-    const entryJson = JSON.stringify(entry);
-    const pathLine = isClaude
-      ? "$p = Join-Path $env:APPDATA 'Claude\\claude_desktop_config.json'"
-      : "$p = Join-Path $env:USERPROFILE '.cursor\\mcp.json'";
-    const doneLine = isClaude
-      ? "Done. Twiggy Genie is added to Claude Desktop. Close Claude completely, then open it again."
-      : "Done. Twiggy Genie is added to Cursor. Open Cursor > Settings > MCP and switch twiggy-genie on.";
-    return [
-      pathLine,
-      "New-Item -ItemType Directory -Force (Split-Path $p) | Out-Null",
-      "$cfg = $null",
-      "if (Test-Path $p) {",
-      "  $raw = Get-Content -Raw $p",
-      "  if (-not [string]::IsNullOrWhiteSpace($raw)) {",
-      "    try { $cfg = $raw | ConvertFrom-Json } catch { Write-Host 'The existing file is not valid JSON. Nothing was changed.'; exit 1 }",
-      "  }",
-      '  Copy-Item $p "$p.bak" -Force',
-      "}",
-      "if ($null -eq $cfg) { $cfg = New-Object psobject }",
-      "if (-not ($cfg.PSObject.Properties.Name -contains 'mcpServers') -or $null -eq $cfg.mcpServers) {",
-      "  if ($cfg.PSObject.Properties.Name -contains 'mcpServers') { $cfg.mcpServers = New-Object psobject } else { $cfg | Add-Member -NotePropertyName mcpServers -NotePropertyValue (New-Object psobject) }",
-      "}",
-      `$entry = '${entryJson}' | ConvertFrom-Json`,
-      "if ($cfg.mcpServers.PSObject.Properties.Name -contains 'twiggy-genie') { $cfg.mcpServers.'twiggy-genie' = $entry } else { $cfg.mcpServers | Add-Member -NotePropertyName 'twiggy-genie' -NotePropertyValue $entry }",
-      "[System.IO.File]::WriteAllText($p, ($cfg | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))",
-      `Write-Host '${doneLine}'`,
-    ].join("\n");
-  }
-
-  function showMcpMethod(panelId, name, open = true) {
-    const panel = $(panelId);
-    if (!panel) return;
-    for (const btn of panel.querySelectorAll("[data-mcp-method]")) {
-      const active = open && btn.dataset.mcpMethod === name;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-selected", active ? "true" : "false");
-      btn.setAttribute("aria-expanded", active ? "true" : "false");
-    }
-    for (const wrap of panel.querySelectorAll(".mcp-method")) {
-      const tab = wrap.querySelector("[data-mcp-method]");
-      wrap.classList.toggle("is-open", open && !!tab && tab.dataset.mcpMethod === name);
-    }
-    for (const el of panel.querySelectorAll("[data-mcp-method-panel]")) {
-      el.hidden = !(open && el.dataset.mcpMethodPanel === name);
-    }
-  }
 
   function renderMcpSnippets() {
     const origin = window.location.origin;
